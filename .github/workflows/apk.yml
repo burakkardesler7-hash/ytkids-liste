@@ -1,0 +1,59 @@
+name: APK derle
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: İmza anahtarını hazırla (varsa)
+        env:
+          YTK_KEYSTORE_B64: ${{ secrets.YTK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$YTK_KEYSTORE_B64" ]; then
+            echo "$YTK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ytkids.jks"
+            echo "YTK_KEYSTORE=$RUNNER_TEMP/ytkids.jks" >> "$GITHUB_ENV"
+            echo "Sabit imza anahtarı kullanılacak."
+          else
+            echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekebilir)."
+          fi
+
+      - name: APK derle
+        env:
+          YTK_KEYSTORE_PASS: ${{ secrets.YTK_KEYSTORE_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk YolVideolari.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YolVideolari-apk
+          path: YolVideolari.apk
+
+      # main dalına her gönderimde telefondan kolayca indirilebilecek bir sürüm yayınla
+      - name: Sürüm yayınla
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: son-surum
+          name: Yol Videoları (son sürüm)
+          body: "Otomatik derleme: ${{ github.sha }}"
+          files: YolVideolari.apk
+          make_latest: true
