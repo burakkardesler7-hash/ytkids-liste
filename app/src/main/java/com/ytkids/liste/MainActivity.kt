@@ -124,6 +124,8 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
             oynatici = p
             Oynatma.telefonBaglandi(p)
         }
+        // Açılışta son kişinin kanallarındaki yeni videoları getir
+        kisi?.let { Depo.kanallariTazele(it) }
         ciz()
     }
 
@@ -259,7 +261,8 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
         } else {
             val hepsi = Depo.hepsi(k)
             val bolumler = Depo.bolumler(k)
-            sutun.addView(baslik("${k.iyelik} videoları", "${hepsi.size} video · ${bolumler.size} kategori"))
+            val kanalSayisi = Depo.kanallar(k).size
+            sutun.addView(baslik("${k.iyelik} videoları", "${hepsi.size} video · ${bolumler.size} kategori · $kanalSayisi kanal"))
             // kategori düğmeleri
             val sr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             (listOf<Pair<String?, String>>(null to "Tümü") + bolumler.map { it.id to it.ad }).forEach { (id, ad) ->
@@ -281,7 +284,9 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
             val liste = Sira.kur(hepsi, bolum, false)
             sutun.addView(yazi(if (bolum == null) "VİDEOLAR" else Depo.kategoriAdi(bolum!!).uppercase(), 11f, 700, Color.parseColor("#13917f"))
                 .apply { letterSpacing = .1f }, llp(WC, WC, ust = o.px(18), alt = o.px(8)))
-            if (liste.isEmpty()) sutun.addView(yazi("Henüz video yok. Aşağıdan Video ekle'ye dokun.", 14f, 500, gri, satir = 3))
+            if (liste.isEmpty()) sutun.addView(yazi(
+                if (kanalSayisi > 0) "$kanalSayisi kanalın videoları yükleniyor… İnternet bağlantısını kontrol et."
+                else "Henüz video yok. Aşağıdan Video ekle'ye dokun.", 14f, 500, gri, satir = 3))
             liste.forEachIndexed { i, v ->
                 sutun.addView(satirKarti(v, null, uzunBas = { duzenle(k, v) }) {
                     Oynatma.baslat(k, liste, i); ekran = Ekran.OYNATICI; ciz()
