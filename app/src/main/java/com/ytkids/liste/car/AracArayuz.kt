@@ -53,7 +53,7 @@ import com.ytkids.liste.veri.sureYazi
  * oynatıcı, küçük oynatıcı ya da geniş ekran alanının üstüne taşınır.
  */
 @SuppressLint("ViewConstructor")
-class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx), Depo.Dinleyici, Oynatma.Dinleyici {
+class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx), Depo.Dinleyici, Oynatma.Dinleyici {
 
     enum class Mod { KIM, ANA, OYNATICI, GENIS }
     enum class Sekme { ANASAYFA, KANALLAR, KANAL_ICI, SECTIKLERIM, ARA }
@@ -195,6 +195,24 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
             else -> return false
         }
         return true
+    }
+
+    /** Telefondaki önizleme ve ekran görüntüsü denemesi için: kişiyi, sekmeyi ve ekranı doğrudan açar. */
+    fun deneme(k: Kisi, sekmeAdi: String?, ekran: String?) {
+        kisiSec(k)
+        Sekme.entries.firstOrNull { it.name == sekmeAdi }?.let { s ->
+            if (s == Sekme.KANAL_ICI) Depo.kanallar(k).firstOrNull()?.let { kanalAc(it) } else sekmeAc(s)
+        }
+        when (ekran) {
+            "oynatici", "genis", "hiz" -> {
+                val l = Depo.anaSayfa(k)
+                if (l.isNotEmpty()) { Oynatma.baslat(k, l, 0); mod = if (ekran == "genis") Mod.GENIS else Mod.OYNATICI; ciz() }
+                if (ekran == "hiz") pencereAc(context.hizPaneli(::pencereKapat))
+            }
+            "pin" -> { mod = Mod.KIM; ciz(); kisiyeGir(Kisi.GENEL) }
+            "ekle" -> Depo.anaSayfa(Kisi.OYKU).firstOrNull()?.let { pencereAc(context.eklePaneli(it, null, ::pencereKapat, ::bildir)) }
+            "kim" -> { mod = Mod.KIM; ciz() }
+        }
     }
 
     // ======================= Durum değişimleri =======================
@@ -745,8 +763,9 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
 
     private fun sesliAra() {
         if (dinliyor) return
+        val s = sesli ?: run { bildir("Sesli arama yalnız arabada çalışır"); return }
         dinliyor = true; ciz()
-        sesli.dinle(
+        s.dinle(
             durum = { m -> bildir(m) },
             sonuc = { metin ->
                 dinliyor = false

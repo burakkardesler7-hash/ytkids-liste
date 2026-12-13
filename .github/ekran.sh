@@ -1,0 +1,31 @@
+#!/bin/bash
+# Emülatörde uygulamayı kurar ve araç ekranının farklı hallerinin ekran görüntüsünü alır.
+set -x
+mkdir -p ekran
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell pm grant com.ytkids.liste android.permission.RECORD_AUDIO || true
+adb shell settings put system accelerometer_rotation 0
+cek() {  # ad, bekleme, am start ekleri
+  ad=$1; bekle=$2; shift 2
+  adb shell am force-stop com.ytkids.liste
+  adb shell am start -W -n com.ytkids.liste/.car.AracOnizleme "$@"
+  sleep "$bekle"
+  adb exec-out screencap -p > "ekran/$ad.png"
+}
+# Telefon ekranı (ilk açılış: Kim izliyor)
+adb shell am start -W -n com.ytkids.liste/.MainActivity
+sleep 8
+adb exec-out screencap -p > ekran/telefon-1-kim.png
+cek arac-1-kim 6 --es ekran kim --es kisi oyku
+cek arac-2-ana-sayfa 12 --es kisi oyku
+cek arac-3-kanallar 8 --es kisi oyku --es sekme KANALLAR
+cek arac-5-oynatici 20 --es kisi oyku --es ekran oynatici
+cek arac-6-calma-hizi 15 --es kisi oyku --es ekran hiz
+cek arac-7-genis-ekran 15 --es kisi oyku --es ekran genis
+cek arac-8-arama 6 --es kisi oyku --es sekme ARA
+cek arac-8b-arama-park 6 --es kisi oyku --es sekme ARA --es gidiyor hayir
+cek arac-9-pin 6 --es kisi oyku --es ekran pin
+cek arac-10-genel-ekle 8 --es kisi oyku --es ekran ekle
+cek arac-11-genel 25 --es kisi genel
+adb logcat -d | grep -E "YtKaynak|AndroidRuntime|YouTubePlayer|Depo|CarSurface" | tail -80 > ekran/logcat.txt
+ls -la ekran

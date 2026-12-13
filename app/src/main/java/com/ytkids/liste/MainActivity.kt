@@ -542,6 +542,9 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
                     Toast.makeText(this@MainActivity, "Açılamadı", Toast.LENGTH_SHORT).show() } } }, llp(WC, o.px(44), ust = o.px(10)).apply { })
             sutun.addView(kart, llp(MP, WC, alt = o.px(10)))
         }
+        sutun.addView(Dugme(this, "Araç ekranını telefonda dene", Tema.metal(Renk.TURKUAZ, 12f, o.d), 14f).apply {
+            tikla { startActivity(Intent(this@MainActivity, com.ytkids.liste.car.AracOnizleme::class.java)) }
+        }, llp(MP, o.px(48), ust = o.px(6)))
         sutun.addView(Dugme(this, "Yeniden denetle", Tema.gri(12f, o.d), 14f).apply { tikla { Depo.listeyiYukle { ciz() }; ciz() } },
             llp(MP, o.px(48), ust = o.px(6)))
         sutun.addView(Dugme(this, "PIN'i değiştir", Tema.gri(12f, o.d), 14f).apply {

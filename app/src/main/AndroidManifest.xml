@@ -55,6 +55,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Araç ekranını telefonda yatay dener (Kurulum ekranındaki düğme) -->
+        <activity
+            android:name=".car.AracOnizleme"
+            android:configChanges="screenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:exported="true" />
+
         <service
             android:name=".car.VideoCarAppService"
             android:exported="true">
