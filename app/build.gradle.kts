@@ -24,9 +24,11 @@ android {
             val ks = System.getenv("YTK_KEYSTORE")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
-                storePassword = System.getenv("YTK_KEYSTORE_PASS")
+                // Sır yapıştırılırken sona eklenen boşluk/satır sonu şifreyi bozmasın
+                val sifre = System.getenv("YTK_KEYSTORE_PASS")?.trim()
+                storePassword = sifre
                 keyAlias = "ytkids"
-                keyPassword = System.getenv("YTK_KEYSTORE_PASS")
+                keyPassword = sifre
             }
         }
     }

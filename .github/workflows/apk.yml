@@ -29,11 +29,20 @@ jobs:
       - name: İmza anahtarını hazırla (varsa)
         env:
           YTK_KEYSTORE_B64: ${{ secrets.YTK_KEYSTORE_B64 }}
+          YTK_KEYSTORE_PASS: ${{ secrets.YTK_KEYSTORE_PASS }}
         run: |
           if [ -n "$YTK_KEYSTORE_B64" ]; then
-            echo "$YTK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ytkids.jks"
+            echo "$YTK_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/ytkids.jks"
             echo "YTK_KEYSTORE=$RUNNER_TEMP/ytkids.jks" >> "$GITHUB_ENV"
             echo "Sabit imza anahtarı kullanılacak."
+            # Şifreyi göstermeden denetle: anahtar deposu açılıyor mu, ytkids anahtarı var mı
+            SIFRE="$(printf '%s' "$YTK_KEYSTORE_PASS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            if keytool -list -keystore "$RUNNER_TEMP/ytkids.jks" -storepass "$SIFRE" -alias ytkids >/dev/null 2>&1; then
+              echo "İmza denetimi: anahtar deposu açıldı, ytkids anahtarı bulundu."
+            else
+              echo "::error::İmza denetimi: YTK_KEYSTORE_PASS bu anahtar deposunu açmıyor (ya da ytkids anahtarı yok). Sırrı imza/YTK_KEYSTORE_PASS.txt içeriğiyle yeniden kaydet."
+              exit 1
+            fi
           else
             echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekir)."
           fi
