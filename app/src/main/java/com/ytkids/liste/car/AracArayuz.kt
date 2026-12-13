@@ -199,6 +199,8 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     /** Telefondaki önizleme ve ekran görüntüsü denemesi için: kişiyi, sekmeyi ve ekranı doğrudan açar. */
     fun deneme(k: Kisi, sekmeAdi: String?, ekran: String?) {
+        // PIN belirlenmişse Genel'e yine PIN'le girilir (dışarıdan gelen istekle kilit aşılmasın)
+        if (k.genelMi && Depo.pin.belirliMi) { mod = Mod.KIM; ciz(); kisiyeGir(k); return }
         kisiSec(k)
         Sekme.entries.firstOrNull { it.name == sekmeAdi }?.let { s ->
             if (s == Sekme.KANAL_ICI) Depo.kanallar(k).firstOrNull()?.let { kanalAc(it) } else sekmeAc(s)

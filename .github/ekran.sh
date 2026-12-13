@@ -13,7 +13,7 @@ cek() {  # ad, bekleme, am start ekleri
   adb exec-out screencap -p > "ekran/$ad.png"
 }
 # Telefon ekranı (ilk açılış: Kim izliyor)
-adb shell am start -W -n com.ytkids.liste/.MainActivity
+adb shell am start -W -n com.ytkids.liste/.MainActivity --ez deneme true
 sleep 8
 adb exec-out screencap -p > ekran/telefon-1-kim.png
 cek arac-1-kim 6 --es ekran kim --es kisi oyku
