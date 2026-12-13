@@ -310,7 +310,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
         kok.addView(c.yazi("Kim izliyor?", 30f, 800), llp(WC, WC, alt = o.px(28)))
         val satir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val yukseklikDp = (resources.displayMetrics.heightPixels / o.d - 190).coerceIn(200f, 300f)
-        val genislikDp = minOf(220f, (genislikDp - 160) / 4)
+        val kartGenDp = minOf(220f, (genislikDp - 160) / 4)
         Kisi.entries.forEachIndexed { i, k ->
             val kart = FrameLayout(c).apply { background = Tema.metal(k.renk, 28f, o.d); tikla { kisiyeGir(k) } }
             val ic = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
@@ -329,7 +329,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
             if (k == Depo.sonKisi) kart.addView(c.yazi("Son izleyen", 11f, 700).apply {
                 background = Tema.duz(Color.argb(90, 0, 0, 0), 10f, o.d); setPadding(o.px(10), o.px(4), o.px(10), o.px(4))
             }, flp(WC, WC, Gravity.TOP or Gravity.START, sol = o.px(14), ust = o.px(14)))
-            satir.addView(kart, llp(o.px(genislikDp), o.px(yukseklikDp), sol = if (i == 0) 0 else o.px(26)))
+            satir.addView(kart, llp(o.px(kartGenDp), o.px(yukseklikDp), sol = if (i == 0) 0 else o.px(26)))
         }
         kok.addView(satir)
         return kok
@@ -435,7 +435,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
     private fun ortaGenislikDp(bolumlerVar: Boolean) = genislikDp - 80 - (if (bolumlerVar) 112 else 0) - 40
 
     /** Video kartları, 4 sütun. */
-    private fun videoIzgarasi(liste: List<VideoOge>, bolumlerVar: Boolean, tikla: (Int) -> Unit,
+    private fun videoIzgarasi(liste: List<VideoOge>, bolumlerVar: Boolean, secildi: (Int) -> Unit,
                               etiket: (VideoOge) -> String? = { null }): View {
         val c = context
         val genelMi = kisi?.genelMi == true
@@ -443,7 +443,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama) : FrameLayout(ctx)
         val resimDp = (kartDp * 0.58f).toInt().coerceIn(90, 160)
         val kartlar = liste.mapIndexed { i, v ->
             VideoKarti(c, v, resimDp, if (genelMi) ({ pencereAc(c.eklePaneli(v, null, ::pencereKapat, ::bildir)) }) else null,
-                etiket(v)).apply { tikla { tikla(i) } }
+                etiket(v)).apply { tikla { secildi(i) } }
         }
         return c.izgara(kartlar, 4, 16, 22)
     }

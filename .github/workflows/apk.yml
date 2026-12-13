@@ -47,7 +47,7 @@ jobs:
       - name: Birim testleri
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest
+          ./gradlew --no-daemon testDebugUnitTest
 
       - name: APK derle
         env:

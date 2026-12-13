@@ -288,11 +288,11 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
         return dis
     }
 
-    private fun satirKarti(v: VideoOge, not: String?, uzunBas: (() -> Unit)? = null, tikla: () -> Unit): View {
+    private fun satirKarti(v: VideoOge, not: String?, uzunBas: (() -> Unit)? = null, secildi: () -> Unit): View {
         val satir = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = Tema.gumus(14f, o.d); setPadding(o.px(8), o.px(8), o.px(12), o.px(11))
-            tikla(tikla)
+            tikla(secildi)
             if (uzunBas != null) setOnLongClickListener { uzunBas(); true }
         }
         val res = FrameLayout(this).apply { background = Tema.metal(Tema.renkFor(v.kanal), 10f, o.d, false); yuvarla(10f) }

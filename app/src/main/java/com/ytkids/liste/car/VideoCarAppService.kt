@@ -40,7 +40,7 @@ class VideoSession : Session() {
         try {
             val bilgi = carContext.getCarService(CarHardwareManager::class.java).carInfo
             val yurutucu = ContextCompat.getMainExecutor(carContext)
-            val dinleyici = androidx.car.app.hardware.info.CarInfo.OnCarDataAvailableListener<Speed> { hiz ->
+            val dinleyici = androidx.car.app.hardware.common.OnCarDataAvailableListener<Speed> { hiz ->
                 val v = hiz.displaySpeedMetersPerSecond.takeIf { it.status == CarValue.STATUS_SUCCESS }?.value
                     ?: hiz.rawSpeedMetersPerSecond.takeIf { it.status == CarValue.STATUS_SUCCESS }?.value
                 if (v != null) cizici.gidiyor = v > 1.5f

@@ -141,7 +141,7 @@ fun Context.eklePaneli(video: VideoOge?, kanal: KanalOge?, kapat: () -> Unit, bi
     val secenekler = buildList {
         if (video != null) add("video" to "Bu video")
         if (kanal?.listeMi == true) add("liste" to "Bütün liste")
-        val kanalUrl = if (kanal?.listeMi == false) kanal.url else video?.kanalUrl
+        val kanalUrl = if (kanal != null && !kanal.listeMi) kanal.url else video?.kanalUrl
         if (!kanalUrl.isNullOrEmpty()) add("kanal" to "Kanalın tamamı")
     }
     var ne = secenekler.firstOrNull()?.first ?: return kutu.also { kapat() }
@@ -206,7 +206,7 @@ fun Context.eklePaneli(video: VideoOge?, kanal: KanalOge?, kapat: () -> Unit, bi
             "video" -> { Depo.videoEkle(kime, video!!, genelden = true); kapat(); bildir("$kimler eklendi") }
             else -> {
                 calisiyor = true; yenile()
-                val url = if (ne == "liste") kanal!!.url else (if (kanal?.listeMi == false) kanal.url else video!!.kanalUrl)
+                val url = if (ne == "liste") kanal!!.url else (if (kanal != null && !kanal.listeMi) kanal.url else video!!.kanalUrl)
                 YtKaynak.calistir({ if (ne == "liste") YtKaynak.liste(url) else YtKaynak.kanal(url) }) { r ->
                     calisiyor = false
                     r.onSuccess { s ->

@@ -86,7 +86,7 @@ object YtKaynak {
         val qh = yt.searchQHFactory.fromQuery(sorgu, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
         val info = SearchInfo.getInfo(yt, qh)
         fun devam(p: Page?): (() -> Sayfa)? = if (Page.isValid(p)) {
-            { val s = SearchInfo.getMoreItems(yt, qh, p); Sayfa(videolar(s.items), devam(s.nextPage)) }
+            { val s = SearchInfo.getMoreItems(yt, qh, p!!); Sayfa(videolar(s.items), devam(s.nextPage)) }
         } else null
         return Sayfa(videolar(info.relatedItems), devam(info.nextPage))
     }
@@ -133,7 +133,7 @@ object YtKaynak {
             videoSayisi = info.streamCount.toInt().coerceAtLeast(0),
         )
         fun devam(p: Page?): (() -> Sayfa)? = if (Page.isValid(p)) {
-            { val s = PlaylistInfo.getMoreItems(yt, url, p); Sayfa(videolar(s.items, kanal), devam(s.nextPage)) }
+            { val s = PlaylistInfo.getMoreItems(yt, url, p!!); Sayfa(videolar(s.items, kanal), devam(s.nextPage)) }
         } else null
         return KanalSonuc(kanal, Sayfa(videolar(info.relatedItems, kanal), devam(info.nextPage)))
     }
