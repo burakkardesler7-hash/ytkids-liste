@@ -1,6 +1,6 @@
 {
   "surum": 1,
-  "guncelleme": "2026-10-25",
+  "guncelleme": "2026-12-13",
   "kategoriler": [
     {
       "id": "bilim",
@@ -61,6 +61,24 @@
       "ad": "Çizgi Film",
       "ikon": "📺",
       "renk": "#8E44AD"
+    },
+    {
+      "id": "teknoloji",
+      "ad": "Teknoloji",
+      "ikon": "💻",
+      "renk": "#607D8B"
+    },
+    {
+      "id": "ekonomi",
+      "ad": "Kripto ve Ekonomi",
+      "ikon": "💰",
+      "renk": "#F39C12"
+    },
+    {
+      "id": "otomobil",
+      "ad": "Elektrikli Araçlar",
+      "ikon": "🚗",
+      "renk": "#27AE60"
     }
   ],
   "videolar": [
@@ -596,6 +614,170 @@
       "kaynak": "gemini",
       "gomulebilir": true,
       "onay": false
+    }
+  ],
+  "kanallar": [
+    {
+      "ad": "Bebar Bilim",
+      "url": "https://www.youtube.com/@bebarbilim",
+      "kategori": "bilim",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Evrim Ağacı",
+      "url": "https://www.youtube.com/@evrimagaci",
+      "kategori": "bilim",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Gelecek Bilimde",
+      "url": "https://www.youtube.com/@GelecekBilimde",
+      "kategori": "bilim",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Mesut Çevik",
+      "url": "https://www.youtube.com/@MesutCevik",
+      "kategori": "teknoloji",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "ShiftDelete.Net",
+      "url": "https://www.youtube.com/@ShiftDeleteNet",
+      "kategori": "teknoloji",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Koray Birand",
+      "url": "https://www.youtube.com/@koraybirand",
+      "kategori": "dunya",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Uzay Kaşifleri",
+      "url": "https://www.youtube.com/@uzaybelgeselleri",
+      "kategori": "bilim",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Dolubatarya",
+      "url": "https://www.youtube.com/@dolubatarya",
+      "kategori": "otomobil",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Yanni",
+      "url": "https://www.youtube.com/@yanni6322",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "BYİNAN",
+      "url": "https://www.youtube.com/@byinan",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Selçuk Ergin",
+      "url": "https://www.youtube.com/@Selcoin",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Muhammed Ogulcan",
+      "url": "https://www.youtube.com/@MuhammedOgulcan",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Kripto Sözlük",
+      "url": "https://www.youtube.com/@KriptoSozluk",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Engin Ozoren",
+      "url": "https://www.youtube.com/@ozoren",
+      "kategori": "teknoloji",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Ahmet Zd",
+      "url": "https://www.youtube.com/@ahmetzd",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Furkan ÖZBEK",
+      "url": "https://www.youtube.com/@furkanozbekyt",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "Kripto Mevsimi",
+      "url": "https://www.youtube.com/@kriptomevsimi",
+      "kategori": "ekonomi",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
+    },
+    {
+      "ad": "ElektrikliRota",
+      "url": "https://www.youtube.com/@ElektrikliRota",
+      "kategori": "otomobil",
+      "kisiler": [
+        "burak",
+        "genel"
+      ]
     }
   ]
 }

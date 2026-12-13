@@ -62,7 +62,7 @@ jobs:
         continue-on-error: true
         env:
           CANLI: "1"
-        run: ./gradlew --no-daemon testDebugUnitTest --tests '*YtKaynakCanliTest*' -i | grep -E "ARAMA|KANAL|VIDEO|TÜR|ÖNERİLEN|^  |FAILED|Exception" | head -60
+        run: ./gradlew --no-daemon testDebugUnitTest --tests '*YtKaynakCanliTest*' -i | grep -E "ARAMA|KANAL|VIDEO|TÜR|ÖNERİLEN|^  |FAILED|Exception" | head -90
 
       - name: APK derle
         env:

@@ -32,4 +32,19 @@ class YtKaynakCanliTest {
         runCatching { YtKaynak.onerilenler() }.onSuccess { println("ÖNERİLEN: ${it.videolar.size} video") }
             .onFailure { println("ÖNERİLEN HATA: $it") }
     }
+
+    @Test fun listedekiKanallar() {
+        assumeTrue(System.getenv("CANLI") == "1")
+        val dosya = listOf("../videolar.json", "videolar.json").map { java.io.File(it) }.first { it.exists() }
+        val dizi = org.json.JSONObject(dosya.readText()).getJSONArray("kanallar")
+        var hata = 0
+        for (i in 0 until dizi.length()) {
+            val k = dizi.getJSONObject(i)
+            runCatching { YtKaynak.kanal(k.getString("url")) }
+                .onSuccess { s -> println("KANAL OK ${k.getString("kategori")} | ${s.kanal.ad} | ${s.sayfa.videolar.size} video | " +
+                    s.sayfa.videolar.take(3).joinToString(" / ") { it.baslik.take(50) }) }
+                .onFailure { hata++; println("KANAL HATA ${k.getString("url")}: $it") }
+        }
+        assertTrue(hata == 0)
+    }
 }

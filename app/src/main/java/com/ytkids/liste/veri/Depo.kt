@@ -43,6 +43,7 @@ object Depo {
     // GitHub listesi
     var kategoriler: List<Kategori> = emptyList(); private set
     private var githubVideolar: List<Pair<VideoOge, Set<Kisi>>> = emptyList()
+    private var githubKanallar: List<Pair<KanalOge, Set<Kisi>>> = emptyList()
     var listeGuncelleme: Long = 0; private set   // son başarılı indirme
     var listeYukleniyor = false; private set
 
@@ -123,6 +124,18 @@ object Depo {
             VideoOge(id = id, baslik = v.optString("baslik", id), kanal = v.optString("kanal"),
                 sureSn = v.optInt("sure_dk", 0) * 60, kategori = v.optString("kategori")) to kisiler
         } ?: emptyList()
+        // "kanallar": [{ad, url, kategori, kisiler}] — kisiler "genel" de içerebilir (Genel'in Kanallar listesi).
+        // Dosyada bu alan hiç yoksa (eski liste) APK içindeki listenin kanalları kullanılır.
+        val kanalDizisi = kok.optJSONArray("kanallar")
+            ?: runCatching { JSONObject(gomuluListe() ?: "{}").optJSONArray("kanallar") }.getOrNull()
+        githubKanallar = kanalDizisi?.nesneler()?.mapNotNull { k ->
+            val url = k.optString("url").trim()
+            if (url.isEmpty()) return@mapNotNull null
+            val kisiler = k.optJSONArray("kisiler")?.let { a -> (0 until a.length()).mapNotNull { Kisi.bul(a.optString(it)) }.toSet() }
+                ?.takeIf { it.isNotEmpty() } ?: setOf(Kisi.OYKU)
+            KanalOge(url = url, ad = k.optString("ad", url), kategori = k.optString("kategori"),
+                listeMi = url.contains("list=")) to kisiler
+        } ?: emptyList()
         true
     } catch (e: Exception) {
         Log.w(TAG, "Liste okunamadı", e); false
@@ -149,7 +162,13 @@ object Depo {
 
     fun kanallar(kisi: Kisi): List<KanalOge> {
         val kisiler = if (kisi.genelMi) Kisi.cocuklar else listOf(kisi)
-        return kisiler.flatMap { kutuphaneler[it]?.kanallar ?: emptyList() }.distinctBy { it.url }
+        val eklenen = kisiler.flatMap { kutuphaneler[it]?.kanallar ?: emptyList() }
+        val github = githubKanallar.filter { (_, k) -> kisi in k || (kisi.genelMi && k.any { it in kisiler }) }.map { (kanal, _) ->
+            // "N yeni" için kişinin son baktığı video, kanal resmi ve sayısı önbellekten
+            kanal.copy(sonBakilanVideo = prefs.getString("bakilan_${kisi.id}_${kanal.url}", "") ?: "",
+                avatar = prefs.getString("avatar_${kanal.url}", "") ?: "")
+        }
+        return (eklenen + github).distinctBy { it.url }
     }
 
     fun kanalVideolari(url: String): List<VideoOge> = kanalOnbellek[url]?.second ?: emptyList()
@@ -244,6 +263,7 @@ object Depo {
 
     fun kanalaBakildi(kisi: Kisi, url: String) {
         val ilk = kanalVideolari(url).firstOrNull()?.id ?: return
+        prefs.edit().putString("bakilan_${kisi.id}_$url", ilk).apply()
         val kisiler = if (kisi.genelMi) Kisi.cocuklar else listOf(kisi)
         kisiler.forEach { k ->
             val lib = kutuphaneler[k] ?: return@forEach
@@ -266,6 +286,7 @@ object Depo {
             YtKaynak.calistir({ YtKaynak.kaynak(k) }) { r ->
                 tazelenenler -= k.url
                 r.getOrNull()?.let { s ->
+                    if (s.kanal.avatar.isNotEmpty()) prefs.edit().putString("avatar_${k.url}", s.kanal.avatar).apply()
                     kanalOnbellegeYaz(k.url, s.sayfa.videolar.map { it.copy(kategori = k.kategori) })
                     haberVer()
                 }
