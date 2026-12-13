@@ -1,4 +1,10 @@
+buildscript {
+    dependencies {
+        // AGP 9 Kotlin'i kendisi getirir; sürümünü burada sabitliyoruz (NewPipe Extractor Kotlin 2.5 ile derlenmiş).
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
+    }
+}
+
 plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+    id("com.android.application") version "9.5.2" apply false
 }

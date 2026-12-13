@@ -5,28 +5,31 @@ import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.util.Log
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.ytkids.liste.PlayerController
+import com.ytkids.liste.Oynatma
 import com.ytkids.liste.YouTubePlayer
+import com.ytkids.liste.ui.MP
+import com.ytkids.liste.ui.flp
 
 /**
- * AA'nın verdiği yüzeye (Surface) bir sanal ekran bağlar ve o ekranda
- * YouTube oynatıcısını taşıyan bir Presentation gösterir.
+ * AA'nın verdiği yüzeye (Surface) bir sanal ekran bağlar ve o ekranda bütün araç arayüzünü
+ * (AracArayuz) gösterir. Dokunma ve kaydırma AA'dan buraya gelir ve arayüze iletilir.
  */
-class CarSurfaceRenderer(private val carContext: CarContext) : SurfaceCallback, DefaultLifecycleObserver {
+class CarSurfaceRenderer(private val carContext: CarContext, private val sesli: SesliArama) :
+    SurfaceCallback, DefaultLifecycleObserver {
 
     private var sanalEkran: VirtualDisplay? = null
     private var sunum: Presentation? = null
     private var oynatici: YouTubePlayer? = null
-    private var kap: FrameLayout? = null
-    private var gorunurAlan: Rect? = null
+    var arayuz: AracArayuz? = null
+        private set
+    var gidiyor = true
+        set(v) { field = v; arayuz?.gidiyor = v }
 
     override fun onCreate(owner: LifecycleOwner) {
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
@@ -34,6 +37,7 @@ class CarSurfaceRenderer(private val carContext: CarContext) : SurfaceCallback, 
 
     override fun onDestroy(owner: LifecycleOwner) {
         birak()
+        sesli.birak()
     }
 
     override fun onSurfaceAvailable(container: SurfaceContainer) {
@@ -41,63 +45,47 @@ class CarSurfaceRenderer(private val carContext: CarContext) : SurfaceCallback, 
         if (container.width <= 0 || container.height <= 0) return
         birak()
         try {
+            // Tasarım 1216×640 dp'lik uygulama alanına göre çizildi: sanal ekranın yoğunluğunu
+            // genişlik 1216 dp olacak şekilde seçeriz (yükseklik en az 540 dp kalsın).
+            val dpi = minOf(container.width * 160f / 1216f, container.height * 160f / 540f)
+                .toInt().coerceIn(80, maxOf(80, container.dpi * 2))
             val dm = carContext.getSystemService(DisplayManager::class.java)
-            val ekran = dm.createVirtualDisplay(
-                "ytkids-araba", container.width, container.height, container.dpi, yuzey, 0
-            )
+            val ekran = dm.createVirtualDisplay("ytkids-araba", container.width, container.height, dpi, yuzey, 0)
             sanalEkran = ekran
-            val s = Presentation(carContext, ekran.display)
-            val p = YouTubePlayer(s.context, PlayerController.olaylar)
-            val f = FrameLayout(s.context)
-            f.setBackgroundColor(android.graphics.Color.BLACK)
-            f.addView(p.webView, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            s.setContentView(f)
+            val s = Presentation(carContext, ekran.display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+            val a = AracArayuz(s.context, sesli)
+            a.gidiyor = gidiyor
+            val p = YouTubePlayer(s.context, Oynatma.olaylar)
+            a.webKap.addView(p.webView, flp(MP, MP))
+            s.setContentView(a)
             s.show()
             sunum = s
             oynatici = p
-            kap = f
-            gorunurAlan?.let { alaniUygula(it) }
-            PlayerController.arabaBaglandi(p)
+            arayuz = a
+            Oynatma.arabaBaglandi(p)
+            Log.i(TAG, "Araç yüzeyi ${container.width}x${container.height} dpi=${container.dpi} -> $dpi")
         } catch (e: Exception) {
             Log.e(TAG, "Araba ekranı açılamadı", e)
             birak()
         }
     }
 
-    override fun onVisibleAreaChanged(visibleArea: Rect) {
-        gorunurAlan = Rect(visibleArea)
-        alaniUygula(visibleArea)
-    }
+    override fun onVisibleAreaChanged(visibleArea: Rect) { Log.i(TAG, "Görünür alan $visibleArea") }
+    override fun onStableAreaChanged(stableArea: Rect) { Log.i(TAG, "Sabit alan $stableArea") }
 
-    override fun onStableAreaChanged(stableArea: Rect) {}
+    override fun onSurfaceDestroyed(container: SurfaceContainer) = birak()
 
-    override fun onSurfaceDestroyed(container: SurfaceContainer) {
-        birak()
-    }
-
-    // Ekrana dokunma: oynat / duraklat
-    override fun onClick(x: Float, y: Float) {
-        PlayerController.oynatDuraklat()
-    }
-
-    /** Videoyu, AA düğmelerinin kapatmadığı alana sığdır. */
-    private fun alaniUygula(alan: Rect) {
-        val f = kap ?: return
-        val w = sanalEkran?.display?.let { d ->
-            val m = android.util.DisplayMetrics(); @Suppress("DEPRECATION") d.getRealMetrics(m); m
-        } ?: return
-        if (alan.isEmpty) return
-        f.setPadding(alan.left, alan.top, maxOf(0, w.widthPixels - alan.right), maxOf(0, w.heightPixels - alan.bottom))
-    }
+    override fun onClick(x: Float, y: Float) { arayuz?.dokun(x, y) }
+    override fun onScroll(distanceX: Float, distanceY: Float) { arayuz?.kaydir(distanceY) }
+    override fun onFling(velocityX: Float, velocityY: Float) { arayuz?.firlat(velocityY) }
 
     private fun birak() {
         oynatici?.let {
-            PlayerController.arabaAyrildi(it)
+            Oynatma.arabaAyrildi(it)
             it.yokEt()
         }
         oynatici = null
-        kap = null
+        arayuz = null
         runCatching { sunum?.dismiss() }
         sunum = null
         sanalEkran?.release()

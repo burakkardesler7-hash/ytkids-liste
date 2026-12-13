@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   derle:
     runs-on: ubuntu-latest
@@ -18,7 +22,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -31,14 +35,24 @@ jobs:
             echo "YTK_KEYSTORE=$RUNNER_TEMP/ytkids.jks" >> "$GITHUB_ENV"
             echo "Sabit imza anahtarı kullanılacak."
           else
-            echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekebilir)."
+            echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekir)."
           fi
+
+      # Depodaki videolar.json, internet yokken kullanılsın diye APK'ya gömülür.
+      - name: Video listesini APK'ya koy
+        run: |
+          mkdir -p app/src/main/assets
+          cp videolar.json app/src/main/assets/videolar.json
+
+      - name: Birim testleri
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testReleaseUnitTest
 
       - name: APK derle
         env:
           YTK_KEYSTORE_PASS: ${{ secrets.YTK_KEYSTORE_PASS }}
         run: |
-          chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk YolVideolari.apk
 
@@ -46,6 +60,19 @@ jobs:
         with:
           name: YolVideolari-apk
           path: YolVideolari.apk
+
+      # Geliştirme dallarındaki her gönderim, telefondan indirilebilen bir deneme sürümü yayınlar.
+      - name: Deneme sürümü yayınla
+        if: startsWith(github.ref, 'refs/heads/claude/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deneme
+          name: Yol Videoları (deneme sürümü)
+          body: "Deneme derlemesi: ${{ github.ref_name }} @ ${{ github.sha }} (çalıştırma ${{ github.run_number }})"
+          files: YolVideolari.apk
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
 
       # main dalına her gönderimde telefondan kolayca indirilebilecek bir sürüm yayınla
       - name: Sürüm yayınla
