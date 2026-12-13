@@ -214,8 +214,10 @@ class IkonDugme(ctx: Context, res: Int?, metin: String, yuzey: Drawable?, dikey:
         background = yuzey
         isClickable = true
         resim?.let { addView(it, llp(o.px(ikonDp), o.px(ikonDp), sag = if (dikey || metin.isEmpty()) 0 else o.px(8), alt = if (dikey) o.px(3) else 0)) }
-        if (metin.isNotEmpty()) addView(yazi)
-        setPadding(o.px(10), 0, o.px(10), if (yuzey is MetalYuzey) o.px(3) else 0)
+        yazi.gravity = Gravity.CENTER
+        if (metin.isNotEmpty()) addView(yazi, llp(if (dikey) MP else WC, WC))
+        val yan = if (dikey) o.px(2) else o.px(10)
+        setPadding(yan, 0, yan, if (yuzey is MetalYuzey) o.px(3) else 0)
     }
 
     fun ayarla(res: Int?, metin: String) {

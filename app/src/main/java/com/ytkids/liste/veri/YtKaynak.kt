@@ -176,10 +176,24 @@ object YtKaynak {
                 kanalUrl = s.uploaderUrl ?: kanal?.url ?: "",
                 sureSn = s.duration.toInt().coerceAtLeast(0),
                 kategori = kanal?.kategori ?: "",
-                zaman = s.textualUploadDate ?: "",
+                zaman = zamanTr(s) ?: s.textualUploadDate ?: "",
                 izlenme = s.viewCount,
             )
         }
+
+    /** Yükleme zamanı Türkçe: "bugün", "dün", "3 gün önce", "2 hafta önce", "5 ay önce", "4 yıl önce". */
+    private fun zamanTr(s: StreamInfoItem): String? {
+        val an = runCatching { s.uploadDate?.instant }.getOrNull() ?: return null
+        val gun = java.time.Duration.between(an, java.time.Instant.now()).toDays()
+        return when {
+            gun < 1 -> "bugün"
+            gun < 2 -> "dün"
+            gun < 7 -> "$gun gün önce"
+            gun < 30 -> "${gun / 7} hafta önce"
+            gun < 365 -> "${gun / 30} ay önce"
+            else -> "${gun / 365} yıl önce"
+        }
+    }
 
     /** NewPipe'ın internet erişimi: düz HttpURLConnection. */
     object Indirici : Downloader() {

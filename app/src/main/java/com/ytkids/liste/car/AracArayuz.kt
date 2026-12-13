@@ -414,7 +414,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             background = Tema.gri(14f, o.d); setPadding(0, 0, 0, o.px(3))
             addView(c.rozet(k.ad, k.renk, 22, harf = k.harf), llp(o.px(22), o.px(22), alt = o.px(3)))
-            addView(c.yazi(k.ad, 10f, 700))
+            addView(c.yazi(k.ad, 10f, 700).apply { gravity = Gravity.CENTER }, llp(MP, WC))
             tikla { mod = Mod.KIM; ciz() }
         }
         ray.addView(kisiDugmesi, llp(o.px(64), o.px(60)))
@@ -875,13 +875,13 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         // Video üstündeki düğmeler
         val ust = videoUstu
         val ustSatir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ustSatir.addView(hap(R.drawable.ic_asagi, "Aşağı kaydır, küçülsün") { kucult() })
+        ustSatir.addView(hap(R.drawable.ic_asagi, "Aşağı kaydır, küçülsün") { kucult() }, llp(WC, o.px(42)))
         ustSatir.addView(View(c), llp(0, 1, 1f))
-        ustSatir.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, WC, sag = o.px(8)))
+        ustSatir.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, o.px(42), sag = o.px(8)))
         if (k?.genelMi == true) ustSatir.addView(Dugme(c, "+ Ekle", Tema.metal(Renk.SARI, 20f, o.d), 13f, Tema.SARI_YAZI).apply {
             setPadding(o.px(16), 0, o.px(16), 0); tikla { pencereAc(c.eklePaneli(v, null, ::pencereKapat, ::bildir)) }
         }, llp(WC, o.px(42), sag = o.px(8)))
-        ustSatir.addView(hap(R.drawable.ic_genis, "Geniş ekran") { mod = Mod.GENIS; ciz() })
+        ustSatir.addView(hap(R.drawable.ic_genis, "Geniş ekran") { mod = Mod.GENIS; ciz() }, llp(WC, o.px(42)))
         val katman = FrameLayout(c)
         katman.addView(View(c).apply { tikla { ustuGorunur(true) } }, flp(MP, MP))
         val gizlenenler = FrameLayout(c)
@@ -948,8 +948,8 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         adlar.addView(c.yazi(listOf(v.kanal, v.kategori.takeIf { it.isNotEmpty() }?.let { Depo.kategoriAdi(it) })
             .filter { !it.isNullOrBlank() }.joinToString(" · "), 13f, 500), llp(WC, WC, ust = o.px(3)))
         ustBar.addView(adlar, llp(0, WC, 1f))
-        ustBar.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, WC, sag = o.px(10)))
-        ustBar.addView(hap(R.drawable.ic_kucult, "Küçült") { mod = Mod.OYNATICI; ciz() })
+        ustBar.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, o.px(42), sag = o.px(10)))
+        ustBar.addView(hap(R.drawable.ic_kucult, "Küçült") { mod = Mod.OYNATICI; ciz() }, llp(WC, o.px(42)))
         gizlenenler.addView(ustBar, flp(MP, WC, Gravity.TOP))
         val orta = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val yuvarlak = { r: Int, cap: Int, ik: Int, is_: () -> Unit ->
