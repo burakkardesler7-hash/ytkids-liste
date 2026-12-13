@@ -778,6 +778,62 @@
         "burak",
         "genel"
       ]
+    },
+    {
+      "ad": "Blippi Türkçe",
+      "url": "https://www.youtube.com/@blippitürkçe",
+      "kategori": "bilim",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Basfi ile Deneysel Bilim",
+      "url": "https://www.youtube.com/@BasfiileDeneyselBilim",
+      "kategori": "bilim",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Kral Şakir",
+      "url": "https://www.youtube.com/@KralSakirResmi",
+      "kategori": "cizgi",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Da Vinci Kids Türkiye",
+      "url": "https://www.youtube.com/@DaVinciKidsTurkiye",
+      "kategori": "sanat",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Limon ile Zeytin",
+      "url": "https://www.youtube.com/@LimonZeytin",
+      "kategori": "cizgi",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Sihirli Annem",
+      "url": "https://www.youtube.com/@SIHIRLIANNEMKANALDOFFICIAL",
+      "kategori": "masal",
+      "kisiler": [
+        "oyku"
+      ]
+    },
+    {
+      "ad": "Bluey Türkçe",
+      "url": "https://www.youtube.com/@BlueyTurkish",
+      "kategori": "cizgi",
+      "kisiler": [
+        "oyku"
+      ]
     }
   ]
 }
