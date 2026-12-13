@@ -179,7 +179,7 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
     private fun anaSayfaYaDaKim() = if (kisi != null) anaSayfa() else kimEkrani()
 
     private fun pinIste(acildi: () -> Unit) =
-        sayfa.post { pencereAc(pinPaneli("Ebeveyn PIN'i", ::pencereKapat, acildi).apply {
+        sayfa.post { pencereAc(pinPaneli("Ebeveyn PIN'i", ::pencereKapat, acildi = acildi).apply {
             layoutParams = flp(minOf(o.px(380), resources.displayMetrics.widthPixels - o.px(24)), WC, Gravity.CENTER)
         }) }
 
