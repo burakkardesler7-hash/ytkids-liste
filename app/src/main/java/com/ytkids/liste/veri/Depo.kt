@@ -99,6 +99,8 @@ object Depo {
                     listeGuncelleme = System.currentTimeMillis()
                     prefs.edit().putLong("liste_guncelleme", listeGuncelleme).apply()
                     arkadaYaz("videolar.json", metin!!)
+                    // Listeye yeni kanal gelmiş olabilir: son kişinin kanallarını hemen getir
+                    sonKisi?.let { kanallariTazele(it) }
                 }
                 haberVer()
                 bitti?.invoke(ok)

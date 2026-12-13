@@ -124,6 +124,8 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
             oynatici = p
             Oynatma.telefonBaglandi(p)
         }
+        // Açılışta son kişinin kanallarındaki yeni videoları getir
+        kisi?.let { Depo.kanallariTazele(it) }
         ciz()
     }
 
