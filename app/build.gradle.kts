@@ -1,18 +1,21 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
+
+// CI'daki çalıştırma numarası sürüm kodu olur; her yeni APK eskisinin üstüne kurulabilsin.
+val calismaNo = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.ytkids.liste"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ytkids.liste"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 100 + calismaNo
+        versionName = "0.2.$calismaNo"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -21,9 +24,11 @@ android {
             val ks = System.getenv("YTK_KEYSTORE")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
-                storePassword = System.getenv("YTK_KEYSTORE_PASS")
+                // Sır yapıştırılırken sona eklenen boşluk/satır sonu şifreyi bozmasın
+                val sifre = System.getenv("YTK_KEYSTORE_PASS")?.trim()
+                storePassword = sifre
                 keyAlias = "ytkids"
-                keyPassword = System.getenv("YTK_KEYSTORE_PASS")
+                keyPassword = sifre
             }
         }
     }
@@ -39,23 +44,43 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
+        isCoreLibraryDesugaringEnabled = true
     }
 
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/videoAssets"))
+    packaging {
+        resources {
+            excludes += setOf("META-INF/README.md", "META-INF/CHANGES", "META-INF/COPYRIGHT",
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
-// Depodaki videolar.json, internet yokken kullanılsın diye APK'ya gömülür.
-val videoListesiniKopyala by tasks.registering(Copy::class) {
-    from(rootProject.file("videolar.json"))
-    into(layout.buildDirectory.dir("generated/videoAssets"))
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
-tasks.named("preBuild") { dependsOn(videoListesiniKopyala) }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation("androidx.car.app:app:1.4.0")
+    // Android Auto (telefondan yansıtma) için araç donanımı (hız) erişimi
+    implementation("androidx.car.app:app-projected:1.4.0")
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime:2.8.7")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

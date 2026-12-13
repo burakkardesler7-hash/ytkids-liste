@@ -1,36 +1,35 @@
-# Yol Videoları (ytkids-liste)
+# Yol Videoları
 
-Uzun yolda çocuğa, `videolar.json` içinde **onay: true** olan YouTube videolarını izletmek için Android uygulaması.
-Telefonda çalışır; Android Auto'ya bağlanınca video araba ekranında oynar.
+Android Auto ekranında çocuklar için video uygulaması. Açılışta Burak, Öykü, Zuhal ve Genel bölümleri vardır.
+Kişi bölümleri yalnız o kişiye eklenmiş kanal ve videoları gösterir; Genel bütün YouTube'dur ve PIN ister.
 
-> ⚠️ Ön konsoldaki video sürücünün dikkatini dağıtabilir. Ekran sürücünün görüş alanındaysa sesi dinletip görüntüye bakmayın.
+## Kurulum
+1. APK: `https://github.com/burakkardesler7-hash/ytkids-liste/releases/download/son-surum/YolVideolari.apk`
+   (geliştirme sırasında deneme sürümü: `.../releases/download/deneme/YolVideolari.apk`).
+2. Shizuku'yu açıp başlat, UnknownAuto ile APK'yı kur (Android Auto uygulamayı ancak böyle listeler).
+3. Android Auto › Geliştirici ayarları › Bilinmeyen kaynaklar açık olmalı.
+4. Uygulamayı telefonda aç: ilk açılışta 4 haneli ebeveyn PIN'i belirlenir. Sağ üstteki dişli **Kurulum durumu** ekranıdır;
+   kırmızı satır varsa altındaki düğmeyle düzeltilir. Oradaki **Araç ekranını telefonda dene** arabaya gitmeden araç ekranını gösterir.
 
-## Nasıl çalışır
-- Uygulama Android Auto'ya kendini **navigasyon uygulaması** olarak tanıtır (Car App Library, `NAVIGATION` kategorisi).
-  AA navigasyon uygulamalarına harita çizmek için bir yüzey verir; uygulama bu yüzeye sanal ekran (VirtualDisplay) bağlar ve
-  YouTube'un resmi gömülü oynatıcısını (IFrame) orada gösterir.
-- Araba ekranında 4 düğme var: **Liste**, **Önceki**, **Oynat/Duraklat**, **Sonraki**. Ekrana dokunmak da oynat/duraklat yapar.
-  Video bitince sıradakine geçer; gömülemeyen video atlanır.
-- Liste her açılışta GitHub'daki `videolar.json`'dan güncellenir; internet yoksa son indirilen ya da APK içindeki kopya kullanılır.
-- Sadece `onay: true` ve `gomulebilir: false` olmayan videolar gösterilir.
+Güncellemelerin eskisinin üstüne kurulabilmesi için depo ayarlarında iki GitHub sırrı olmalı:
+`YTK_KEYSTORE_B64` ve `YTK_KEYSTORE_PASS` (Settings › Secrets and variables › Actions).
 
-## APK nereden indirilir
-- `main` dalına her gönderimde GitHub Actions APK'yı derler ve **Releases → "son-surum"** altına `YolVideolari.apk` olarak koyar.
-- Diğer dallarda: Actions → ilgili çalıştırma → Artifacts → `YolVideolari-apk`.
+## Kullanım
+- **Video ekle** (telefonda, PIN'li): YouTube video, kanal ya da oynatma listesi linki yapıştırılır ya da YouTube'da
+  Paylaş › Yol Videoları seçilir. Kime eklensin (birden fazla kişi) ve kategori seçilir. Kanal eklenirse yeni videoları kendiliğinden gelir.
+- **Genel'den ekleme** (arabada): Genel'de her videoda ve kanalda sarı **+ Ekle** vardır.
+- Listede bir videoya uzun basınca **Sil** ve **Kategoriyi değiştir** çıkar (PIN ister).
+- Video yarıda kalırsa kaldığı saniyeden sürer; son 30 saniyede kapatıldıysa sıradakinden başlar.
+- **Bölümler** sütunu kategoriye göre süzer; **Karışık** karışık oynatır. Çalma hızı 0,5x-2x; kaliteyi YouTube kendisi seçer.
+- Arama kişi bölümünde yalnız o kişinin videolarında, Genel'de bütün YouTube'da yapılır. Araç giderken yalnız sesli arama vardır.
+- PIN unutulursa: Ayarlar › Uygulamalar › Yol Videoları › Depolama › Verileri temizle (eklenenler de silinir, önce Video ekle'deki
+  **Listeyi dışa aktar** ile yedek alın).
 
-## Telefona kurulum (Redmi Note 12 / HyperOS, Android 15)
-Android 14+ Play dışından kurulan uygulamaların görüntüsünü Android Auto'da göstermiyor. Bunu aşmak için:
-1. **Shizuku**'yu kurun (Play Store) ve Kablosuz hata ayıklama ile başlatın. (Telefon her yeniden başladığında tekrar başlatılmalı.)
-2. **UnknownAuto**'yu (github.com/GitMag/UnknownAuto) kurun, Shizuku iznini verin.
-3. `YolVideolari.apk`'yı **UnknownAuto üzerinden** kurun (uygulama "Play'den kurulmuş" görünür).
-4. Android Auto ayarları → sürüm numarasına 10 kez dokunun → Geliştirici ayarları → **Bilinmeyen kaynaklar** açık.
-5. Android Auto → Başlatıcıyı özelleştir → **Yol Videoları**'nı listeye ekleyin.
+## videolar.json
+GitHub'daki liste her açılışta okunur. Yalnız `onay: true` videolar görünür. `"kisiler": ["burak","oyku","zuhal"]` alanı
+videonun kimde görüneceğini belirler; alan yoksa video Öykü'nündür.
 
-## Sabit imza anahtarı (isteğe bağlı ama önerilir)
-Sırlar tanımlı değilse her derleme farklı geçici anahtarla imzalanır ve güncellemede eski sürümü kaldırmak gerekir.
-Depo → Settings → Secrets and variables → Actions altına şu iki sırrı ekleyin:
-- `YTK_KEYSTORE_B64`: imza dosyasının base64 hali
-- `YTK_KEYSTORE_PASS`: parola
-
-## Derleme (yerelde)
-Android SDK kurulu bir makinede: `./gradlew assembleRelease`
+## Geliştirme
+Kotlin, Android Views, Car App Library (NAVIGATION kategorisi; arayüz sanal ekranla Android Auto yüzeyine çizilir).
+YouTube verisi anahtarsız NewPipe Extractor ile alınır (GPL-3.0). Poppins yazı tipi OFL lisanslıdır (`OFL-Poppins.txt`).
+CI: her gönderimde birim testleri, YouTube canlı denemesi, APK derlemesi ve emülatör ekran görüntüleri (deneme sürümüne eklenir).

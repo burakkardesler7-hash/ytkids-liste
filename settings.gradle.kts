@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NewPipe Extractor (YouTube verisini anahtarsız okumak için) yalnız JitPack'te
+        maven(url = "https://jitpack.io")
     }
 }
 rootProject.name = "ytkids-liste"

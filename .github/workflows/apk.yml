@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   derle:
     runs-on: ubuntu-latest
@@ -18,27 +22,52 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
 
       - name: İmza anahtarını hazırla (varsa)
         env:
           YTK_KEYSTORE_B64: ${{ secrets.YTK_KEYSTORE_B64 }}
+          YTK_KEYSTORE_PASS: ${{ secrets.YTK_KEYSTORE_PASS }}
         run: |
           if [ -n "$YTK_KEYSTORE_B64" ]; then
-            echo "$YTK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ytkids.jks"
+            echo "$YTK_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/ytkids.jks"
             echo "YTK_KEYSTORE=$RUNNER_TEMP/ytkids.jks" >> "$GITHUB_ENV"
             echo "Sabit imza anahtarı kullanılacak."
+            # Şifreyi göstermeden denetle: anahtar deposu açılıyor mu, ytkids anahtarı var mı
+            SIFRE="$(printf '%s' "$YTK_KEYSTORE_PASS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            if keytool -list -keystore "$RUNNER_TEMP/ytkids.jks" -storepass "$SIFRE" -alias ytkids >/dev/null 2>&1; then
+              echo "İmza denetimi: anahtar deposu açıldı, ytkids anahtarı bulundu."
+            else
+              echo "::error::İmza denetimi: YTK_KEYSTORE_PASS bu anahtar deposunu açmıyor (ya da ytkids anahtarı yok). Sırrı imza/YTK_KEYSTORE_PASS.txt içeriğiyle yeniden kaydet."
+              exit 1
+            fi
           else
-            echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekebilir)."
+            echo "::warning::YTK_KEYSTORE_B64 sırrı yok; geçici debug anahtarıyla imzalanıyor (güncellemede eski sürümü kaldırmak gerekir)."
           fi
+
+      # Depodaki videolar.json, internet yokken kullanılsın diye APK'ya gömülür.
+      - name: Video listesini APK'ya koy
+        run: |
+          mkdir -p app/src/main/assets
+          cp videolar.json app/src/main/assets/videolar.json
+
+      - name: Birim testleri
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+
+      - name: YouTube canlı deneme (anahtarsız arama/kanal)
+        continue-on-error: true
+        env:
+          CANLI: "1"
+        run: ./gradlew --no-daemon testDebugUnitTest --tests '*YtKaynakCanliTest*' -i | grep -E "ARAMA|KANAL|VIDEO|TÜR|ÖNERİLEN|^  |FAILED|Exception" | head -90
 
       - name: APK derle
         env:
           YTK_KEYSTORE_PASS: ${{ secrets.YTK_KEYSTORE_PASS }}
         run: |
-          chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk YolVideolari.apk
 
@@ -46,6 +75,19 @@ jobs:
         with:
           name: YolVideolari-apk
           path: YolVideolari.apk
+
+      # Geliştirme dallarındaki her gönderim, telefondan indirilebilen bir deneme sürümü yayınlar.
+      - name: Deneme sürümü yayınla
+        if: startsWith(github.ref, 'refs/heads/claude/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deneme
+          name: Yol Videoları (deneme sürümü)
+          body: "Deneme derlemesi: ${{ github.ref_name }} @ ${{ github.sha }} (çalıştırma ${{ github.run_number }})"
+          files: YolVideolari.apk
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
 
       # main dalına her gönderimde telefondan kolayca indirilebilecek bir sürüm yayınla
       - name: Sürüm yayınla
