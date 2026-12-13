@@ -106,6 +106,18 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var cizilenSiraBoyu = -1
     private var kaydirmaBirikimi = 0f
     private val ustuGizle = Runnable { ustuGorunur(false) }
+    // Ana sayfada bir anda en çok bu kadar kart çizilir; aşağı kaydırdıkça artar
+    private var gosterilen = SAYFA_KART
+    private var gosterilenAnahtar = ""
+    // Kullanıcı dokunurken/kaydırırken ekranı baştan çizmeyiz (takılma ve kaçan dokunma olmasın)
+    private var sonEtkilesim = 0L
+    private val depoCiz = object : Runnable {
+        override fun run() {
+            val bekle = 1500 - (SystemClock.uptimeMillis() - sonEtkilesim)
+            if (bekle > 0) { postDelayed(this, bekle); return }
+            if (mod == Mod.ANA || mod == Mod.KIM) ciz()
+        }
+    }
 
     init {
         background = Tema.aracZemini(o.d)
@@ -138,11 +150,12 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     override fun onDetachedFromWindow() {
         Depo.birak(this); Oynatma.birak(this)
-        removeCallbacks(ustuGizle)
+        removeCallbacks(ustuGizle); removeCallbacks(depoCiz)
         super.onDetachedFromWindow()
     }
 
-    override fun depoDegisti() { if (mod == Mod.ANA || mod == Mod.KIM) ciz() }
+    /** Kanallar tek tek yüklenirken art arda gelen haberleri birleştirip tek kez çizer. */
+    override fun depoDegisti() { removeCallbacks(depoCiz); postDelayed(depoCiz, 600) }
 
     override fun oynatmaDegisti() {
         Oynatma.sonHata?.let { if (it != sonGosterilenHata) { sonGosterilenHata = it; bildir(it) } }
@@ -160,6 +173,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     fun dokun(x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()
+        sonEtkilesim = t
         val d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
         val u = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0)
         dispatchTouchEvent(d); dispatchTouchEvent(u)
@@ -168,6 +182,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     /** [dy] > 0: parmak yukarı (içerik aşağı kayar). */
     fun kaydir(dy: Float) {
+        sonEtkilesim = SystemClock.uptimeMillis()
         if (pencereKatmani.visibility == VISIBLE) return
         when (mod) {
             Mod.ANA -> kaydirici?.scrollBy(0, dy.toInt())
@@ -180,6 +195,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     fun firlat(vy: Float) {
+        sonEtkilesim = SystemClock.uptimeMillis()
         if (mod == Mod.ANA && pencereKatmani.visibility != VISIBLE) kaydirici?.fling(-vy.toInt())
         if (mod == Mod.OYNATICI && vy > o.px(800)) kucult()
     }
@@ -269,6 +285,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     // ======================= Çizim =======================
 
     private fun ciz() {
+        removeCallbacks(depoCiz)
         kaydirici?.let { kaydirmaYeri[kaydirmaAnahtari()] = it.scrollY }
         ekranKatmani.removeAllViews()
         ilerlemeler.clear(); oynatDugmeleri.clear(); zamanYazilari.clear()
@@ -476,13 +493,18 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     private fun anaSayfa(k: Kisi): View {
         if (k.genelMi) return genelAnaSayfa()
-        val liste = Sira.kur(Depo.anaSayfa(k), bolum, karisik = false)
+        val tumu = Sira.kur(Depo.anaSayfa(k), bolum, karisik = false)
+        val anahtar = kaydirmaAnahtari()
+        if (anahtar != gosterilenAnahtar) { gosterilenAnahtar = anahtar; gosterilen = SAYFA_KART }
+        val liste = tumu.take(gosterilen)
         val baslik = baslikSatiri("${k.ad} · Ana sayfa", bolum?.let { Depo.kategoriAdi(it) })
         val govde = if (liste.isEmpty()) bosMesaj(if (bolum != null) "Bu bölümde video yok." else
             "Henüz video yok. Telefonda Video ekle'den ya da Genel'den ekleyebilirsin.")
-        else videoIzgarasi(liste, true, { i -> videoAc(oynatmaSirasi(liste, i), oynatmaIndex(liste, i)) },
+        else videoIzgarasi(liste, true, { i -> videoAc(oynatmaSirasi(tumu, i), oynatmaIndex(tumu, i)) },
             { v -> if (v.genelden) "Genel'den eklendi" else null })
-        return kaydirilanSayfa(baslik, govde)
+        return kaydirilanSayfa(baslik, govde) {
+            if (gosterilen == liste.size && gosterilen < tumu.size) { gosterilen += SAYFA_KART; post { if (mod == Mod.ANA) ciz() } }
+        }
     }
 
     /** Karışık açıksa tıklanan video başta, kalanı karışık; değilse liste olduğu gibi. */
@@ -978,6 +1000,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     companion object {
+        private const val SAYFA_KART = 40
         /** Genel'de bölümler YouTube araması olarak çalışır. */
         val GENEL_BOLUMLERI = listOf("Bilim", "Tarih", "Müzik", "Spor", "Belgesel", "Çocuk")
     }

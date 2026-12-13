@@ -17,6 +17,8 @@ object Gorsel {
     }
     private val arka = Executors.newFixedThreadPool(4)
     private val ana = Handler(Looper.getMainLooper())
+    // Küçük resimler için RGB_565 yeterli: bellek yarıya iner, çöp toplayıcı daha az durdurur
+    private fun secenek() = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
 
     fun yukle(iv: ImageView, url: String?) {
         iv.tag = url
@@ -27,7 +29,7 @@ object Gorsel {
             val bmp = runCatching {
                 val b = URL(url).openConnection() as HttpURLConnection
                 b.connectTimeout = 8000; b.readTimeout = 10000
-                try { b.inputStream.use { BitmapFactory.decodeStream(it) } } finally { b.disconnect() }
+                try { b.inputStream.use { BitmapFactory.decodeStream(it, null, secenek()) } } finally { b.disconnect() }
             }.getOrNull() ?: return@execute
             onbellek.put(url, bmp)
             ana.post { if (iv.tag == url) iv.setImageBitmap(bmp) }

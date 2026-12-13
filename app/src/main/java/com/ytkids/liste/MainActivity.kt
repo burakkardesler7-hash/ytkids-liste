@@ -155,7 +155,10 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
         }
     }
 
-    override fun depoDegisti() { if (ekran == Ekran.ANA || ekran == Ekran.KIM) ciz() }
+    // Kanallar tek tek yüklenirken gelen haberleri birleştirip tek kez çiz
+    private val depoCiz = Runnable { if (ekran == Ekran.ANA || ekran == Ekran.KIM) ciz() }
+    override fun depoDegisti() { sayfa.removeCallbacks(depoCiz); sayfa.postDelayed(depoCiz, 600) }
+    private var gosterilen = 40
 
     override fun oynatmaDegisti() {
         Oynatma.sonHata?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
@@ -287,11 +290,13 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
             if (liste.isEmpty()) sutun.addView(yazi(
                 if (kanalSayisi > 0) "$kanalSayisi kanalın videoları yükleniyor… İnternet bağlantısını kontrol et."
                 else "Henüz video yok. Aşağıdan Video ekle'ye dokun.", 14f, 500, gri, satir = 3))
-            liste.forEachIndexed { i, v ->
+            liste.take(gosterilen).forEachIndexed { i, v ->
                 sutun.addView(satirKarti(v, null, uzunBas = { duzenle(k, v) }) {
                     Oynatma.baslat(k, liste, i); ekran = Ekran.OYNATICI; ciz()
                 }, llp(MP, WC, alt = o.px(10)))
             }
+            if (liste.size > gosterilen) sutun.addView(Dugme(this, "Daha fazla göster (${liste.size - gosterilen})",
+                Tema.gumus(12f, o.d), 14f, Tema.GUMUS_YAZI).apply { tikla { gosterilen += 40; ciz() } }, llp(MP, o.px(48)))
         }
         dis.addView(kaydir(sutun), llp(MP, 0, 1f))
         dis.addView(altMenu())
