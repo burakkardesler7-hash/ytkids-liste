@@ -27,5 +27,10 @@ cek arac-8b-arama-park 6 --es kisi oyku --es sekme ARA --es gidiyor hayir
 cek arac-9-pin 6 --es kisi oyku --es ekran pin
 cek arac-10-genel-ekle 8 --es kisi oyku --es ekran ekle
 cek arac-11-genel 25 --es kisi genel
+# İkinci girişte farklı videolar gelmeli; internet kapalıyken de liste boş kalmamalı
+cek arac-12-genel-ikinci-giris 15 --es kisi genel
+adb shell svc wifi disable; adb shell svc data disable; sleep 3
+cek arac-13-genel-internetsiz 12 --es kisi genel
+adb shell svc wifi enable; adb shell svc data enable
 adb logcat -d | grep -E "YtKaynak|AndroidRuntime|YouTubePlayer|Depo|CarSurface" | tail -80 > ekran/logcat.txt
 ls -la ekran

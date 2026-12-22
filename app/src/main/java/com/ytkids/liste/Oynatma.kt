@@ -4,6 +4,7 @@ import android.util.Log
 import com.ytkids.liste.veri.Depo
 import com.ytkids.liste.veri.Devam
 import com.ytkids.liste.veri.Kisi
+import com.ytkids.liste.veri.Oneri
 import com.ytkids.liste.veri.VideoOge
 
 /**
@@ -67,6 +68,7 @@ object Oynatma {
         }
 
         override fun zaman(konum: Double, sure: Double) {
+            ilgiyiSay(konum - this@Oynatma.konum, sure)
             this@Oynatma.konum = konum
             this@Oynatma.sure = sure
             simdiki?.let { Depo.konumYaz(it.id, konum, sure) }
@@ -80,6 +82,18 @@ object Oynatma {
             if (uygun.isNotEmpty()) this@Oynatma.hizlar = uygun
             haberVer()
         }
+    }
+
+    // Çalan videonun gerçekten izlenen süresi (sarılan ya da kaldığı yerden atlanan kısım sayılmaz)
+    private var izlenenSn = 0.0
+    private var ilgiYazildi = false
+
+    private fun ilgiyiSay(fark: Double, sure: Double) {
+        if (fark > 0 && fark < 5) izlenenSn += fark
+        if (ilgiYazildi || !Oneri.ilgiSayilir(izlenenSn, sure)) return
+        ilgiYazildi = true
+        val v = simdiki ?: return
+        kisi?.let { Depo.izlendi(it, v) }
     }
 
     fun dinle(d: Dinleyici) { dinleyiciler += d }
@@ -156,6 +170,8 @@ object Oynatma {
             oynat(index + 1, false); return
         }
         val bas = (karar as? Devam.Karar.Basla)?.saniye ?: 0.0
+        izlenenSn = 0.0
+        ilgiYazildi = false
         konum = bas
         sure = Depo.sure(v.id) ?: v.sureSn.toDouble()
         kisi?.let { Depo.sonVideoYaz(it, v.id) }
