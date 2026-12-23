@@ -39,6 +39,7 @@ import com.ytkids.liste.ui.tikla
 import com.ytkids.liste.ui.yazi
 import com.ytkids.liste.ui.yuvarla
 import com.ytkids.liste.veri.Depo
+import com.ytkids.liste.veri.GenelAkis
 import com.ytkids.liste.veri.KanalOge
 import com.ytkids.liste.veri.Kisi
 import com.ytkids.liste.veri.Renk
@@ -77,6 +78,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var genelDevam: (() -> YtKaynak.Sayfa)? = null
     private var genelYukleniyor = false
     private var genelSorgu: String? = null
+    private var genelHata = false
 
     private var aramaMetni = ""
     private var aramaSonuc: List<VideoOge>? = null
@@ -156,7 +158,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     override fun onDetachedFromWindow() {
-        Depo.birak(this); Oynatma.birak(this)
+        Depo.birak(this); Oynatma.birak(this); GenelAkis.kapat(this)
         removeCallbacks(ustuGizle); removeCallbacks(depoCiz)
         super.onDetachedFromWindow()
     }
@@ -249,6 +251,16 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         mod = Mod.ANA; sekme = Sekme.ANASAYFA; bolum = null; karisik = false
         acikKanal = null; aramaMetni = ""; aramaSonuc = null; klavyeAcik = false
         genelListe = emptyList(); genelSorgu = null
+        if (k.genelMi) {
+            // Her girişte yeni karışım, baştan
+            gosterilenAnahtar = ""
+            kaydirmaYeri.remove(kaydirmaAnahtari())
+            kaydirici = null
+            GenelAkis.ac(this, { removeCallbacks(depoCiz); post(depoCiz) }) {
+                if (kisi?.genelMi == true) bildir(if (GenelAkis.liste.isEmpty()) "YouTube'a ulaşılamadı. İnternet bağlantısını kontrol et"
+                    else "YouTube'a ulaşılamadı, kayıtlı öneriler gösteriliyor")
+            }
+        } else GenelAkis.kapat(this)
         Depo.kanallariTazele(k)
         if (!k.genelMi && Oynatma.simdiki == null) Oynatma.hazirla(k, Depo.anaSayfa(k), Depo.sonVideo(k))
         ciz()
@@ -455,7 +467,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     /** Başlık + aşağı kayan içerik. Sona yaklaşınca [sonaYakin] çağrılır (sonsuz kaydırma). */
-    private fun kaydirilanSayfa(ust: View?, govde: View, sonaYakin: (() -> Unit)? = null): View {
+    private fun kaydirilanSayfa(ust: View?, govde: View, kaydi: (() -> Unit)? = null, sonaYakin: (() -> Unit)? = null): View {
         val c = context
         val sv = ScrollView(c).apply {
             isVerticalScrollBarEnabled = true
@@ -467,6 +479,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         sv.addView(govde)
         if (sonaYakin != null) sv.setOnScrollChangeListener { v, _, y, _, _ ->
             val s = v as ScrollView
+            kaydi?.invoke()
             if (s.getChildAt(0).height - (y + s.height) < o.px(400)) sonaYakin()
         }
         kaydirici = sv
@@ -519,13 +532,40 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         if (!karisik) liste else listOf(liste[i]) + Sira.kur(liste - liste[i], null, true)
     private fun oynatmaIndex(liste: List<VideoOge>, i: Int) = if (karisik) 0 else i
 
+    /** Genel · Tümü: ilgi alanına göre karışım (GenelAkis). Bölümler YouTube aramasıdır. */
     private fun genelAnaSayfa(): View {
-        val sorgu = bolum
-        if ((genelListe.isEmpty() || genelSorgu != sorgu) && !genelYukleniyor) {
+        bolum?.let { return genelBolum(it) }
+        GenelAkis.guncelle()
+        val tumu = GenelAkis.liste
+        val anahtar = kaydirmaAnahtari()
+        if (anahtar != gosterilenAnahtar) { gosterilenAnahtar = anahtar; gosterilen = SAYFA_KART }
+        val liste = tumu.take(gosterilen)
+        val govde = when {
+            liste.isNotEmpty() -> videoIzgarasi(liste, true, { i -> videoAc(tumu, i) })
+            GenelAkis.yukleniyor -> bosMesaj("YouTube'dan getiriliyor…")
+            else -> bosMesaj("Video yok. İnternet gelince kendiliğinden dolacak.")
+        }
+        var sayfa: ScrollView? = null
+        val gorunum = kaydirilanSayfa(baslikSatiri("Genel · bütün YouTube"), govde, kaydi = {
+            sayfa?.let { s -> if (liste.isNotEmpty() && govde.height > 0)
+                GenelAkis.gorundu(((s.scrollY + s.height) * liste.size / govde.height + 4).coerceAtMost(liste.size)) }
+        }) {
+            if (gosterilen < tumu.size) {
+                if (gosterilen == liste.size) { gosterilen += SAYFA_KART; post { if (mod == Mod.ANA) ciz() } }
+            } else GenelAkis.dahaFazla()
+        }
+        sayfa = kaydirici
+        return gorunum
+    }
+
+    private fun genelBolum(sorgu: String): View {
+        if ((genelSorgu != sorgu || (genelListe.isEmpty() && !genelHata)) && !genelYukleniyor) {
             genelYukleniyor = true
             genelSorgu = sorgu
-            YtKaynak.calistir({ if (sorgu == null) YtKaynak.onerilenler() else YtKaynak.ara(sorgu) }) { r ->
+            genelListe = emptyList(); genelDevam = null
+            YtKaynak.calistir({ YtKaynak.ara(sorgu) }, onde = true) { r ->
                 genelYukleniyor = false
+                genelHata = r.isFailure || r.getOrNull()?.videolar.isNullOrEmpty()
                 r.onSuccess { genelListe = it.videolar; genelDevam = it.devam }
                     .onFailure { genelListe = emptyList(); bildir("YouTube'a ulaşılamadı. İnternet bağlantısını kontrol et") }
                 if (mod == Mod.ANA && sekme == Sekme.ANASAYFA && kisi?.genelMi == true) ciz()
@@ -534,7 +574,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         val baslik = baslikSatiri("Genel · bütün YouTube", sorgu)
         val govde = when {
             genelYukleniyor && genelListe.isEmpty() -> bosMesaj("YouTube'dan getiriliyor…")
-            genelListe.isEmpty() -> bosMesaj("Video bulunamadı.")
+            genelListe.isEmpty() -> bosMesaj("Video gelmedi. Yeniden denemek için bölüme bir daha dokun; kayıtlı öneriler Tümü'nde.")
             else -> videoIzgarasi(genelListe, true, { i -> videoAc(genelListe, i) })
         }
         return kaydirilanSayfa(baslik, govde) { dahaFazla(genelDevam, { genelYukleniyor }, { genelYukleniyor = it }) { s ->
@@ -570,7 +610,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             ic.addView(Dugme(c, ad, if (secili) Tema.gumus(12f, o.d) else Tema.gri(12f, o.d), 12f,
                 if (secili) Tema.GUMUS_YAZI else Tema.BEYAZ).apply {
                 yazi.maxLines = 2; yazi.gravity = Gravity.CENTER
-                tikla { bolum = id; kaydirmaYeri.remove(kaydirmaAnahtari()); ciz() }
+                tikla { bolum = id; genelHata = false; kaydirmaYeri.remove(kaydirmaAnahtari()); ciz() }
             }, llp(o.px(92), o.px(46), alt = o.px(8)))
         }
         val sv = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(ic) }
