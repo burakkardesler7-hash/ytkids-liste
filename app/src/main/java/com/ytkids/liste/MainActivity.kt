@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.ytkids.liste.car.HIZ_IZNI
 import com.ytkids.liste.ui.Cubuk
 import com.ytkids.liste.ui.Dugme
 import com.ytkids.liste.ui.Gorsel
@@ -91,8 +92,9 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
         kisi = Depo.sonKisi?.takeIf { !it.genelMi }
         ekran = if (kisi != null) Ekran.ANA else Ekran.KIM
         paylasimiAl(intent)
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
+        val eksikIzinler = listOf(Manifest.permission.RECORD_AUDIO, HIZ_IZNI)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (eksikIzinler.isNotEmpty()) requestPermissions(eksikIzinler.toTypedArray(), 7)
         ciz()
         // İlk açılışta ebeveyn PIN'i belirlenir (Genel ve video ekleme bununla açılır)
         if (!Depo.pin.belirliMi && !ekranGoruntusuDenemesi()) sayfa.post { pencereAc(yeniPinPaneli()) }

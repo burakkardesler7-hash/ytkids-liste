@@ -3,6 +3,8 @@ package com.ytkids.liste.veri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.grack.nanojson.JsonObject
+import com.grack.nanojson.JsonWriter
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
@@ -21,9 +23,13 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamInfoItemExtractor
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamInfoItemLockupExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeStreamLinkHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamInfoItemsCollector
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -36,6 +42,8 @@ import java.util.concurrent.Executors
 object YtKaynak {
     private const val TAG = "YtKaynak"
     private val arka = Executors.newFixedThreadPool(3)
+    // Ekranda beklenen istekler, arkadaki kanal tazelemesinin sırasına girmesin
+    private val ondekiler = Executors.newFixedThreadPool(3)
     private val ana = Handler(Looper.getMainLooper())
     @Volatile private var hazir = false
 
@@ -50,8 +58,8 @@ object YtKaynak {
     }
 
     /** Arka planda [is] çalıştırır, sonucu ([Result]) ana iş parçacığında [sonuc]'a verir. */
-    fun <T> calistir(is_: () -> T, sonuc: (Result<T>) -> Unit) {
-        arka.execute {
+    fun <T> calistir(is_: () -> T, onde: Boolean = false, sonuc: (Result<T>) -> Unit) {
+        (if (onde) ondekiler else arka).execute {
             val r = runCatching(is_)
             r.exceptionOrNull()?.let { Log.w(TAG, "YouTube isteği başarısız", it) }
             ana.post { sonuc(r) }
@@ -101,6 +109,40 @@ object YtKaynak {
     } catch (e: Exception) {
         Log.w(TAG, "Öne çıkanlar alınamadı, aramaya geçiliyor", e)
         ara("Türkiye gündem")
+    }
+
+    /**
+     * Videonun YouTube'daki "sıradaki" önerileri. Yalnız öneri listesi istenir (oynatma bilgisi
+     * istenmediği için az veri harcar). Gelmezse videonun başlığıyla aranır.
+     */
+    fun benzerler(v: VideoOge): List<VideoOge> =
+        runCatching { siradakiOneriler(v.id) }.onFailure { Log.w(TAG, "Benzerler alınamadı, aranıyor", it) }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: ara(v.baslik).videolar.filter { it.id != v.id }
+
+    internal fun siradakiOneriler(id: String): List<VideoOge> {
+        val dil = yt.localization
+        val istek = JsonWriter.string(YoutubeParsingHelper.prepareDesktopJsonBuilder(dil, yt.contentCountry)
+            .value("videoId", id).value("contentCheckOk", true).value("racyCheckOk", true).done())
+        val ogeler = YoutubeParsingHelper.getJsonPostResponse("next", istek.toByteArray(), dil)
+            .getObject("contents").getObject("twoColumnWatchNextResults")
+            .getObject("secondaryResults").getObject("secondaryResults").getArray("results")
+            .filterIsInstance<JsonObject>()
+            .flatMap { o -> if (o.has("itemSectionRenderer"))
+                o.getObject("itemSectionRenderer").getArray("contents").filterIsInstance<JsonObject>() else listOf(o) }
+        val toplayici = StreamInfoItemsCollector(yt.serviceId)
+        val zaman = yt.getTimeAgoParser(dil)
+        ogeler.forEach { o ->
+            val video = o.getObject("lockupViewModel")
+            when {
+                o.has("compactVideoRenderer") ->
+                    toplayici.commit(YoutubeStreamInfoItemExtractor(o.getObject("compactVideoRenderer"), zaman))
+                video.getString("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO" ->
+                    toplayici.commit(YoutubeStreamInfoItemLockupExtractor(video, zaman))
+            }
+        }
+        // Süresi olmayanlar canlı yayın ya da Shorts
+        return videolar(toplayici.items).filter { it.sureSn > 0 && it.id != id }
     }
 
     // ---------- Kanal ----------
