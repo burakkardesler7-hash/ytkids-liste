@@ -16,7 +16,7 @@ object GenelAkis {
     private const val HAVUZ_BOYU = 240      // internetsiz açılış için saklanan öneri
     private const val GORULEN_BOYU = 160
     private const val KANAL_BASINA = 8
-    private const val ILK_EKRAN = 8         // açılışta görünen iki sıra
+    private const val ILK_EKRAN = 6         // açılışta görünen iki sıra
     private const val BEKLEME_MS = 8_000L   // yavaş internette gelenlerle yetinme süresi
     private const val TEKRAR_MS = 10_000L
 
@@ -161,9 +161,13 @@ object GenelAkis {
 
     private fun yaz() {
         ana.removeCallbacks(yazici)
-        Depo.arkadaYaz(DOSYA, JSONObject()
-            .put("havuz", JSONArray(havuz.values.map { it.video.json().put("tur", it.tur.name) }))
-            .put("gorulen", JSONArray(gorulen.toList())).toString())
+        val adaylar = havuz.values.toList()
+        val gorulenler = gorulen.toList()
+        Depo.arkadaYaz(DOSYA) {
+            JSONObject()
+                .put("havuz", JSONArray(adaylar.map { it.video.json().put("tur", it.tur.name) }))
+                .put("gorulen", JSONArray(gorulenler)).toString()
+        }
     }
 
     private fun oku() {

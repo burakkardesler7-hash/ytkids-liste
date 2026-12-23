@@ -8,10 +8,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -158,7 +160,23 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
     }
 
     // Kanallar tek tek yüklenirken gelen haberleri birleştirip tek kez çiz
-    private val depoCiz = Runnable { if (ekran == Ekran.ANA || ekran == Ekran.KIM) ciz() }
+    // (PIN girilirken ve parmak ekrandayken bekler, yoksa tuşlar geç tepki verir)
+    private var bekleyenCiz = false
+    private var sonDokunma = 0L
+    private val depoCiz: Runnable = object : Runnable {
+        override fun run() {
+            if (pencere.visibility == View.VISIBLE) { bekleyenCiz = true; return }
+            val bekle = 1000 - (SystemClock.uptimeMillis() - sonDokunma)
+            if (bekle > 0) { sayfa.postDelayed(this, bekle); return }
+            if (ekran == Ekran.ANA || ekran == Ekran.KIM) ciz()
+        }
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        sonDokunma = SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(e)
+    }
+
     override fun depoDegisti() { sayfa.removeCallbacks(depoCiz); sayfa.postDelayed(depoCiz, 600) }
     private var gosterilen = 40
 
@@ -171,7 +189,10 @@ class MainActivity : Activity(), Oynatma.Dinleyici, Depo.Dinleyici {
     }
 
     private fun pencereAc(v: View) { pencere.removeAllViews(); pencere.addView(v); pencere.visibility = View.VISIBLE }
-    private fun pencereKapat() { pencere.removeAllViews(); pencere.visibility = View.GONE }
+    private fun pencereKapat() {
+        pencere.removeAllViews(); pencere.visibility = View.GONE
+        if (bekleyenCiz) { bekleyenCiz = false; depoDegisti() }
+    }
 
     private fun ciz() {
         ilerlemeler.clear(); oynatDugmeleri.clear()

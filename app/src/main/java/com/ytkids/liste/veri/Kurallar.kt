@@ -44,6 +44,8 @@ class PinKilidi(private val saklama: Saklama, private val saat: () -> Long = Sys
 
     fun dene(pin: String): Sonuc {
         beklemeSaniye().let { if (it > 0) return Sonuc.Bekle(it) }
+        // Eksik girilen PIN hak düşürmez
+        if (!gecerliMi(pin)) return Sonuc.Yanlis(HAK - (saklama.oku(YANLIS)?.toIntOrNull() ?: 0))
         val tuz = saklama.oku(TUZ) ?: return Sonuc.Yanlis(HAK)
         if (ozet(tuz, pin) == saklama.oku(OZET)) {
             saklama.yaz(YANLIS, "0")

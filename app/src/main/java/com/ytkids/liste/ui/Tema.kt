@@ -10,7 +10,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -52,10 +51,13 @@ object Tema {
 
     // ---------- Yazı tipleri ----------
     private var fontlar: Map<Int, Typeface>? = null
+    private var aracFontlari: Map<Int, Typeface>? = null
     fun yazi(ctx: Context, kalinlik: Int): Typeface {
-        val f = fontlar ?: run {
-            val r = ctx.applicationContext.resources
-            fun yukle(id: Int) = runCatching { r.getFont(id) }.getOrDefault(Typeface.DEFAULT_BOLD)
+        val r = ctx.applicationContext.resources
+        fun yukle(id: Int) = runCatching { r.getFont(id) }.getOrDefault(Typeface.DEFAULT_BOLD)
+        val f = if (ctx.aracMi) aracFontlari ?: mapOf(500 to yukle(R.font.barlow_medium), 600 to yukle(R.font.barlow_semibold),
+            700 to yukle(R.font.barlow_bold), 800 to yukle(R.font.barlow_bold)).also { aracFontlari = it }
+        else fontlar ?: run {
             mapOf(500 to yukle(R.font.poppins_medium), 600 to yukle(R.font.poppins_semibold),
                 700 to yukle(R.font.poppins_bold), 800 to yukle(R.font.poppins_extrabold)).also { fontlar = it }
         }
@@ -82,9 +84,6 @@ object Tema {
 
     /** Koyu düz panel (pencere, hap düğme). */
     fun duz(renk: Int, koseDp: Float, d: Float): Drawable = DuzYuzey(renk, koseDp * d)
-
-    /** Araç zemini: koyu füme, ince çapraz çizgili. */
-    fun aracZemini(d: Float): Drawable = AracZemini(d)
 
     /** Telefon zemini: açık renk, ince fiber çizgili. */
     fun telefonZemini(d: Float): Drawable = TelefonZemini(d)
@@ -121,6 +120,7 @@ class MetalYuzey(
         p.shader = LinearGradient(cx - dx, cy - dy, cx + dx, cy + dy, renkler, duraklar, Shader.TileMode.CLAMP)
         c.drawRoundRect(r, kose, kose, p)
         p.shader = null
+        if (basili) { p.color = Color.argb(64, 255, 255, 255); c.drawRoundRect(r, kose, kose, p) }
         c.save()
         c.clipPath(Path().apply { addRoundRect(r, kose, kose, Path.Direction.CW) })
         if (ustParlak > 0) {
@@ -153,38 +153,6 @@ class DuzYuzey(private val renk: Int, private val kose: Float) : Drawable() {
     override fun setAlpha(alpha: Int) { p.alpha = alpha }
     override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
-}
-
-private class AracZemini(private val d: Float) : Drawable() {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val doku: BitmapShader
-
-    init {
-        // 135 derece tekrarlı çizgi: 0-1 beyaz %5,5, 1-2 boş, 2-3 siyah %22, 3-4 boş (dp)
-        val n = max(4, (4 * d).toInt())
-        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        for (x in 0 until n) for (y in 0 until n) {
-            val k = ((x + y) % n) * 4 / n
-            bmp.setPixel(x, y, when (k) { 0 -> Color.argb(14, 255, 255, 255); 2 -> Color.argb(56, 0, 0, 0); else -> 0 })
-        }
-        doku = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-    }
-
-    override fun draw(c: Canvas) {
-        val b = bounds
-        p.shader = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
-            intArrayOf(0xff3b4148.toInt(), 0xff2d3238.toInt(), 0xff24292e.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(b, p)
-        p.shader = RadialGradient(b.exactCenterX(), b.top.toFloat(), max(1f, b.width() * .6f),
-            Color.argb(18, 255, 255, 255), 0, Shader.TileMode.CLAMP)
-        c.drawRect(b, p)
-        p.shader = doku
-        c.drawRect(b, p)
-    }
-
-    override fun setAlpha(alpha: Int) {}
-    override fun setColorFilter(cf: ColorFilter?) {}
-    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
 }
 
 private class TelefonZemini(private val d: Float) : Drawable() {

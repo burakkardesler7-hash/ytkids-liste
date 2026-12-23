@@ -47,6 +47,7 @@ object Oynatma {
     val olaylar = object : YouTubePlayer.Olaylar {
         override fun hazir() {}
         override fun durumDegisti(durum: Int) {
+            if (yuklenmedi) return   // hazırlanan video henüz oynatıcıda değil: gelen haber eskisinindir
             when (durum) {
                 YouTubePlayer.OYNUYOR -> { oynuyor = true; sonHata = null }
                 YouTubePlayer.DURAKLADI -> oynuyor = false
@@ -68,6 +69,7 @@ object Oynatma {
         }
 
         override fun zaman(konum: Double, sure: Double) {
+            if (yuklenmedi || simdiki == null) return
             ilgiyiSay(konum - this@Oynatma.konum, sure)
             this@Oynatma.konum = konum
             this@Oynatma.sure = sure
@@ -106,6 +108,8 @@ object Oynatma {
         hiz = Depo.hiz
         // Araba açılınca video kendiliğinden başlamaz (rehber 11): yalnız seçilince oynar.
         oynuyor = false
+        // Yeni oynatıcı boş: Oynat'a basınca video kaldığı yerden yüklensin
+        if (simdiki != null) yuklenmedi = true
         haberVer()
     }
 
@@ -182,6 +186,15 @@ object Oynatma {
 
     fun sonraki() = oynat(index + 1, false)
     fun onceki() = oynat(index - 1, false)
+    /** [sn] saniye ileri (eksiyse geri) sarar. */
+    fun sar(sn: Int) {
+        if (simdiki == null || yuklenmedi) return
+        val son = if (sure > 0) maxOf(0.0, sure - 1) else Double.MAX_VALUE
+        konum = (konum + sn).coerceIn(0.0, son)
+        aktif?.atla(konum)
+        haberVer()
+    }
+
     fun siradaki(v: VideoOge) { val i = sira.indexOfFirst { it.id == v.id }; if (i >= 0) oynat(i, false) }
 
     fun oynatDuraklat() {

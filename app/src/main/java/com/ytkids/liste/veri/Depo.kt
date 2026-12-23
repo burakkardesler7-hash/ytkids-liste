@@ -293,13 +293,22 @@ object Depo {
         }
     }
 
+    private val onbellekYazici = Runnable {
+        val kopya = HashMap(kanalOnbellek)
+        arkadaYaz("kanal_onbellek.json") {
+            val o = JSONObject()
+            kopya.forEach { (u, p) ->
+                o.put(u, JSONObject().put("zaman", p.first).put("videolar", JSONArray(p.second.map { it.json() })))
+            }
+            o.toString()
+        }
+    }
+
     fun kanalOnbellegeYaz(url: String, videolar: List<VideoOge>) {
         kanalOnbellek[url] = System.currentTimeMillis() to videolar
-        val o = JSONObject()
-        kanalOnbellek.forEach { (u, p) ->
-            o.put(u, JSONObject().put("zaman", p.first).put("videolar", JSONArray(p.second.map { it.json() })))
-        }
-        arkadaYaz("kanal_onbellek.json", o.toString())
+        // Kanallar art arda gelir: bir kez, dokunmayı bekletmeden arkada yazılır
+        ana.removeCallbacks(onbellekYazici)
+        ana.postDelayed(onbellekYazici, 1000)
     }
 
     // ================= İzleme konumu =================
@@ -314,9 +323,12 @@ object Depo {
         konumKaydiBekliyor = true
         ana.postDelayed({
             konumKaydiBekliyor = false
-            val o = JSONObject()
-            konumlar.forEach { (k, p) -> o.put(k, JSONArray().put(p.first).put(p.second)) }
-            arkadaYaz("konumlar.json", o.toString())
+            val kopya = HashMap(konumlar)
+            arkadaYaz("konumlar.json") {
+                val o = JSONObject()
+                kopya.forEach { (k, p) -> o.put(k, JSONArray().put(p.first).put(p.second)) }
+                o.toString()
+            }
         }, 3000)
     }
 
@@ -372,10 +384,13 @@ object Depo {
     internal fun jsonOku(ad: String): JSONObject? =
         runCatching { dosya(ad).takeIf { it.exists() }?.readText()?.let { JSONObject(it) } }.getOrNull()
 
-    internal fun arkadaYaz(ad: String, metin: String) = arka.execute {
+    internal fun arkadaYaz(ad: String, metin: String) = arkadaYaz(ad) { metin }
+
+    /** [metin] de arkada hazırlanır; içinde yalnız değişmeyen kopyalar kullanılmalı. */
+    internal fun arkadaYaz(ad: String, metin: () -> String) = arka.execute {
         runCatching {
             val gecici = dosya("$ad.yeni")
-            gecici.writeText(metin)
+            gecici.writeText(metin())
             gecici.renameTo(dosya(ad))
         }.onFailure { Log.w(TAG, "$ad yazılamadı", it) }
     }

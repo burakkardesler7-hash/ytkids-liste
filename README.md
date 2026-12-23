@@ -20,10 +20,12 @@ Güncellemelerin eskisinin üstüne kurulabilmesi için depo ayarlarında iki Gi
 - **Genel · Tümü** ilgi alanına göre dolar: her girişte farklı videolar gelir, Burak'ta ve Genel'de izlenenlere benzeyenler
   çoğunluktadır, Burak'ın kanallarının yenileri araya karışır. Öykü ve Zuhal'in izledikleri buna katılmaz, bu öneriler de onların
   bölümlerine girmez. İnternet yokken kayıtlı öneriler listelenir (oynatmak için internet gerekir).
-- **Genel'den ekleme** (arabada): Genel'de her videoda ve kanalda sarı **+ Ekle** vardır.
+- **Genel'den ekleme** (arabada): Genel'de her videoda ve kanalda **Ekle** düğmesi vardır.
 - Listede bir videoya uzun basınca **Sil** ve **Kategoriyi değiştir** çıkar (PIN ister).
 - Video yarıda kalırsa kaldığı saniyeden sürer; son 30 saniyede kapatıldıysa sıradakinden başlar.
-- **Bölümler** sütunu kategoriye göre süzer; **Karışık** karışık oynatır. Çalma hızı 0,5x-2x; kaliteyi YouTube kendisi seçer.
+- **Bölümler** sayfasında kategoriler, **Seçtiklerim** ve **Karışık oynat** vardır.
+- **Tam ekran**: oynatıcıdaki düğmeyle ya da videoya dokunarak. Düğmeler dokununca çıkar, 3 saniye sonra gizlenir.
+- Çalma hızı 0,5x-2x; kaliteyi YouTube kendisi seçer.
 - Arama kişi bölümünde yalnız o kişinin videolarında, Genel'de bütün YouTube'da yapılır. Araç giderken yalnız sesli arama vardır.
 - PIN unutulursa: Ayarlar › Uygulamalar › Yol Videoları › Depolama › Verileri temizle (eklenenler de silinir, önce Video ekle'deki
   **Listeyi dışa aktar** ile yedek alın).
@@ -34,5 +36,6 @@ videonun kimde görüneceğini belirler; alan yoksa video Öykü'nündür.
 
 ## Geliştirme
 Kotlin, Android Views, Car App Library (NAVIGATION kategorisi; arayüz sanal ekranla Android Auto yüzeyine çizilir).
-YouTube verisi anahtarsız NewPipe Extractor ile alınır (GPL-3.0). Poppins yazı tipi OFL lisanslıdır (`OFL-Poppins.txt`).
+YouTube verisi anahtarsız NewPipe Extractor ile alınır (GPL-3.0). Yazı tipleri OFL lisanslıdır: telefonda Poppins (`OFL-Poppins.txt`),
+arabada Barlow Semi Condensed (`OFL-Barlow.txt`). `ic_a_*` simgeleri Material Symbols'dandır (Apache 2.0).
 CI: her gönderimde birim testleri, YouTube canlı denemesi, APK derlemesi ve emülatör ekran görüntüleri (deneme sürümüne eklenir).

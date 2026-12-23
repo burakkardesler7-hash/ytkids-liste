@@ -18,10 +18,15 @@ sleep 8
 adb exec-out screencap -p > ekran/telefon-1-kim.png
 cek arac-1-kim 6 --es ekran kim --es kisi oyku
 cek arac-2-ana-sayfa 12 --es kisi oyku
+cek arac-2b-bolumler 8 --es kisi oyku --es sekme BOLUMLER
+cek arac-2c-kucuk-oynatici 12 --es kisi burak --es ekran mini
 cek arac-3-kanallar 8 --es kisi oyku --es sekme KANALLAR
+cek arac-4-kanal-ici 12 --es kisi oyku --es sekme KANAL_ICI
+cek arac-4b-sectiklerim 8 --es kisi oyku --es sekme SECTIKLERIM
 cek arac-5-oynatici 20 --es kisi oyku --es ekran oynatici
 cek arac-6-calma-hizi 15 --es kisi oyku --es ekran hiz
 cek arac-7-genis-ekran 15 --es kisi oyku --es ekran genis
+adb shell input tap 100 540; sleep 1; adb exec-out screencap -p > ekran/arac-7b-genis-dokununca.png
 cek arac-8-arama 6 --es kisi oyku --es sekme ARA
 cek arac-8b-arama-park 6 --es kisi oyku --es sekme ARA --es gidiyor hayir
 cek arac-9-pin 6 --es kisi oyku --es ekran pin
