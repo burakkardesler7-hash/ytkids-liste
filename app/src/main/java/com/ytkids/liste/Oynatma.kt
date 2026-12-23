@@ -4,6 +4,7 @@ import android.util.Log
 import com.ytkids.liste.veri.Depo
 import com.ytkids.liste.veri.Devam
 import com.ytkids.liste.veri.Kisi
+import com.ytkids.liste.veri.Oneri
 import com.ytkids.liste.veri.VideoOge
 
 /**
@@ -46,6 +47,7 @@ object Oynatma {
     val olaylar = object : YouTubePlayer.Olaylar {
         override fun hazir() {}
         override fun durumDegisti(durum: Int) {
+            if (yuklenmedi) return   // hazırlanan video henüz oynatıcıda değil: gelen haber eskisinindir
             when (durum) {
                 YouTubePlayer.OYNUYOR -> { oynuyor = true; sonHata = null }
                 YouTubePlayer.DURAKLADI -> oynuyor = false
@@ -67,6 +69,8 @@ object Oynatma {
         }
 
         override fun zaman(konum: Double, sure: Double) {
+            if (yuklenmedi || simdiki == null) return
+            ilgiyiSay(konum - this@Oynatma.konum, sure)
             this@Oynatma.konum = konum
             this@Oynatma.sure = sure
             simdiki?.let { Depo.konumYaz(it.id, konum, sure) }
@@ -82,6 +86,18 @@ object Oynatma {
         }
     }
 
+    // Çalan videonun gerçekten izlenen süresi (sarılan ya da kaldığı yerden atlanan kısım sayılmaz)
+    private var izlenenSn = 0.0
+    private var ilgiYazildi = false
+
+    private fun ilgiyiSay(fark: Double, sure: Double) {
+        if (fark > 0 && fark < 5) izlenenSn += fark
+        if (ilgiYazildi || !Oneri.ilgiSayilir(izlenenSn, sure)) return
+        ilgiYazildi = true
+        val v = simdiki ?: return
+        kisi?.let { Depo.izlendi(it, v) }
+    }
+
     fun dinle(d: Dinleyici) { dinleyiciler += d }
     fun birak(d: Dinleyici) { dinleyiciler -= d }
     private fun haberVer() = dinleyiciler.toList().forEach { it.oynatmaDegisti() }
@@ -92,6 +108,8 @@ object Oynatma {
         hiz = Depo.hiz
         // Araba açılınca video kendiliğinden başlamaz (rehber 11): yalnız seçilince oynar.
         oynuyor = false
+        // Yeni oynatıcı boş: Oynat'a basınca video kaldığı yerden yüklensin
+        if (simdiki != null) yuklenmedi = true
         haberVer()
     }
 
@@ -156,6 +174,8 @@ object Oynatma {
             oynat(index + 1, false); return
         }
         val bas = (karar as? Devam.Karar.Basla)?.saniye ?: 0.0
+        izlenenSn = 0.0
+        ilgiYazildi = false
         konum = bas
         sure = Depo.sure(v.id) ?: v.sureSn.toDouble()
         kisi?.let { Depo.sonVideoYaz(it, v.id) }
@@ -166,6 +186,15 @@ object Oynatma {
 
     fun sonraki() = oynat(index + 1, false)
     fun onceki() = oynat(index - 1, false)
+    /** [sn] saniye ileri (eksiyse geri) sarar. */
+    fun sar(sn: Int) {
+        if (simdiki == null || yuklenmedi) return
+        val son = if (sure > 0) maxOf(0.0, sure - 1) else Double.MAX_VALUE
+        konum = (konum + sn).coerceIn(0.0, son)
+        aktif?.atla(konum)
+        haberVer()
+    }
+
     fun siradaki(v: VideoOge) { val i = sira.indexOfFirst { it.id == v.id }; if (i >= 0) oynat(i, false) }
 
     fun oynatDuraklat() {

@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 
 /** Küçük resim yükleyici: bellekte önbellek, aynı görünüme gelen eski isteği yok sayar. */
 object Gorsel {
-    private val onbellek = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val onbellek = object : LruCache<String, Bitmap>(40 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val arka = Executors.newFixedThreadPool(4)
