@@ -86,9 +86,15 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var dinliyor = false
     private var aramaYazisi: TextView? = null
 
-    /** Araç gidiyor mu? Bilinmiyorsa güvenli taraf: gidiyor. */
-    var gidiyor = true
-        set(v) { if (field != v) { field = v; if (v) klavyeAcik = false; if (mod == Mod.ANA && sekme == Sekme.ARA) ciz() } }
+    /**
+     * Araç gidiyor mu? null: hız okunamıyor. O zaman kendi klavyemiz açılmaz; Android Auto'nun arama
+     * ekranı açılır ([aaKlavyesi]), klavyeye araç duruyorsa Android Auto kendisi izin verir.
+     */
+    var gidiyor: Boolean? = null
+        set(v) { if (field != v) { field = v; if (v != false) klavyeAcik = false; if (mod == Mod.ANA && sekme == Sekme.ARA) ciz() } }
+
+    /** Android Auto'nun kendi arama ekranını açar; telefondaki denemede yoktur. */
+    var aaKlavyesi: ((Kisi) -> Unit)? = null
 
     private val ekranKatmani = FrameLayout(ctx)
     val webKap = FrameLayout(ctx)
@@ -712,28 +718,35 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             val yer = when {
                 dinliyor -> "Dinliyorum…"
                 aramaMetni.isNotEmpty() -> aramaMetni + if (klavyeAcik) "|" else ""
-                gidiyor -> "Araç giderken yazılamaz, mikrofona dokun"
+                gidiyor == true -> "Araç giderken yazılamaz, mikrofona dokun"
                 k.genelMi -> "YouTube'da ara"
                 else -> "${k.iyelik} videolarında ara"
             }
             addView(c.yazi(yer, 17f, 600, if (aramaMetni.isEmpty() || dinliyor) Color.parseColor("#7d8891") else Tema.GUMUS_YAZI).also { aramaYazisi = it }, llp(0, WC, 1f))
-            tikla { if (gidiyor) bildir("Araç giderken yazılamaz, mikrofona dokun") else { klavyeAcik = true; ciz() } }
+            tikla {
+                val aa = aaKlavyesi
+                when {
+                    gidiyor == false -> { klavyeAcik = true; ciz() }
+                    gidiyor == null && aa != null -> aa(k)
+                    else -> bildir("Araç giderken yazılamaz, mikrofona dokun")
+                }
+            }
         }
         satir.addView(kutu, llp(0, o.px(58), 1f))
         satir.addView(IkonDugme(c, R.drawable.ic_mikrofon, "", Tema.metal(Renk.TURUNCU, 16f, o.d), dikey = false, ikonDp = 30).apply {
             tikla { sesliAra() }
         }, llp(o.px(64), o.px(58), sol = o.px(12)))
-        satir.addView(c.yazi(if (gidiyor) "Araç\ngidiyor" else "Araç\nduruyor", 12f, 700, satir = 2).apply {
+        gidiyor?.let { gidiyor -> satir.addView(c.yazi(if (gidiyor) "Araç\ngidiyor" else "Araç\nduruyor", 12f, 700, satir = 2).apply {
             gravity = Gravity.CENTER
             background = if (gidiyor) Tema.metal(Renk.TURUNCU, 16f, o.d) else Tema.gri(16f, o.d)
             setPadding(o.px(10), 0, o.px(10), o.px(3))
-        }, llp(o.px(96), o.px(58), sol = o.px(12)))
+        }, llp(o.px(96), o.px(58), sol = o.px(12))) }
         ust.addView(satir)
         ust.addView(c.yazi(if (k.genelMi) "Genel'de bütün YouTube'da arar." else
             "Arama yalnız ${k.iyelik} kanallarında ve seçtiği videolarda yapılır.", 13f, 500, Tema.IKINCIL), llp(WC, WC, ust = o.px(10)))
 
         val govde = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        if (klavyeAcik && !gidiyor) govde.addView(Klavye(c) { t ->
+        if (klavyeAcik && gidiyor == false) govde.addView(Klavye(c) { t ->
             when (t) {
                 "Sil" -> aramaMetni = aramaMetni.dropLast(1)
                 "Ara" -> { klavyeAcik = false; aramaYap(aramaMetni); return@Klavye }
@@ -766,6 +779,13 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
                 aramaSonuc = ((aramaSonuc ?: emptyList()) + s.videolar).distinctBy { it.id }; aramaDevam = s.devam
             }
         }
+    }
+
+    /** Android Auto'nun arama ekranından dönüş: [k] kişisinin Ara sayfası, [q] varsa sonucuyla. */
+    fun aramaAc(k: Kisi, q: String?) {
+        if (kisi != k) kisiSec(k)
+        mod = Mod.ANA; sekme = Sekme.ARA
+        if (q.isNullOrBlank()) ciz() else aramaYap(q)
     }
 
     private fun aramaYap(q: String) {

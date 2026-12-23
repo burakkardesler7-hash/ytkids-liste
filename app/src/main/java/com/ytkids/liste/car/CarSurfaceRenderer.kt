@@ -4,9 +4,12 @@ import android.app.Presentation
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.ScreenManager
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -15,6 +18,7 @@ import com.ytkids.liste.Oynatma
 import com.ytkids.liste.YouTubePlayer
 import com.ytkids.liste.ui.MP
 import com.ytkids.liste.ui.flp
+import com.ytkids.liste.veri.Kisi
 
 /**
  * AA'nın verdiği yüzeye (Surface) bir sanal ekran bağlar ve o ekranda bütün araç arayüzünü
@@ -28,8 +32,27 @@ class CarSurfaceRenderer(private val carContext: CarContext, private val sesli: 
     private var oynatici: YouTubePlayer? = null
     var arayuz: AracArayuz? = null
         private set
-    var gidiyor = true
+    /** null: hız okunamıyor. */
+    var gidiyor: Boolean? = null
         set(v) { field = v; arayuz?.gidiyor = v }
+
+    // Android Auto'nun arama ekranı açıkken yüzey kapanıp yeniden açılabilir; dönünce aynı yere gelinsin
+    private val ana = Handler(Looper.getMainLooper())
+    private var aramaKisi: Kisi? = null
+    private var aramaSozu: String? = null
+    private val aramayiUnut = Runnable { aramaKisi = null; aramaSozu = null }
+
+    private fun aaAramasiniAc(k: Kisi) {
+        ana.removeCallbacks(aramayiUnut)
+        aramaKisi = k; aramaSozu = null
+        carContext.getCarService(ScreenManager::class.java).push(AramaScreen(carContext, k,
+            ara = { q ->
+                val a = arayuz
+                if (a != null) { aramayiUnut.run(); a.aramaAc(k, q) } else aramaSozu = q
+            },
+            // Genel'in PIN'i sonraki açılışlarda atlanmasın diye kısa süre sonra unutulur
+            kapandi = { ana.postDelayed(aramayiUnut, 5000) }))
+    }
 
     override fun onCreate(owner: LifecycleOwner) {
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
@@ -55,6 +78,7 @@ class CarSurfaceRenderer(private val carContext: CarContext, private val sesli: 
             val s = Presentation(carContext, ekran.display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
             val a = AracArayuz(s.context, sesli)
             a.gidiyor = gidiyor
+            a.aaKlavyesi = ::aaAramasiniAc
             val p = YouTubePlayer(s.context, Oynatma.olaylar)
             a.webKap.addView(p.webView, flp(MP, MP))
             s.setContentView(a)
@@ -63,6 +87,7 @@ class CarSurfaceRenderer(private val carContext: CarContext, private val sesli: 
             oynatici = p
             arayuz = a
             Oynatma.arabaBaglandi(p)
+            aramaKisi?.let { k -> val q = aramaSozu; aramaSozu = null; a.post { a.aramaAc(k, q) } }
             Log.i(TAG, "Araç yüzeyi ${container.width}x${container.height} dpi=${container.dpi} -> $dpi")
         } catch (e: Exception) {
             Log.e(TAG, "Araba ekranı açılamadı", e)
