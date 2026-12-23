@@ -84,6 +84,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var aramaYukleniyor = false
     private var klavyeAcik = false
     private var dinliyor = false
+    private var aramaYazisi: TextView? = null
 
     /** Araç gidiyor mu? Bilinmiyorsa güvenli taraf: gidiyor. */
     var gidiyor = true
@@ -715,7 +716,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
                 k.genelMi -> "YouTube'da ara"
                 else -> "${k.iyelik} videolarında ara"
             }
-            addView(c.yazi(yer, 17f, 600, if (aramaMetni.isEmpty() || dinliyor) Color.parseColor("#7d8891") else Tema.GUMUS_YAZI), llp(0, WC, 1f))
+            addView(c.yazi(yer, 17f, 600, if (aramaMetni.isEmpty() || dinliyor) Color.parseColor("#7d8891") else Tema.GUMUS_YAZI).also { aramaYazisi = it }, llp(0, WC, 1f))
             tikla { if (gidiyor) bildir("Araç giderken yazılamaz, mikrofona dokun") else { klavyeAcik = true; ciz() } }
         }
         satir.addView(kutu, llp(0, o.px(58), 1f))
@@ -791,6 +792,8 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         dinliyor = true; ciz()
         s.dinle(
             durum = { m -> bildir(m) },
+            // Söylenen sözler konuşurken kutuda görünür
+            ara = { m -> if (dinliyor) aramaYazisi?.apply { text = m; setTextColor(Tema.GUMUS_YAZI) } },
             sonuc = { metin ->
                 dinliyor = false
                 if (metin.isNullOrBlank()) { ciz() } else { aramaMetni = metin; aramaYap(metin) }
