@@ -557,7 +557,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(Ara
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             background = c.aracYuzeyi(AracRenk.MENU)
             addView(c.rozet(k.ad, k.renk, 40, harf = k.harf), llp(o.px(40), o.px(40), alt = o.px(3)))
-            addView(c.yazi(k.ad, 20f, 600, AracRenk.YAZI))
+            addView(c.yazi(k.ad, 20f, 600, AracRenk.YAZI), llp(WC, WC))
             tikla { mod = Mod.KIM; ciz() }
         }, llp(MP, 0, 1f))
         return menu
@@ -820,7 +820,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(Ara
             val ek = mutableListOf<VideoOge>()
             var s = d(); ek += s.videolar
             var n = 1
-            while (s.devam != null && n < 15) { s = s.devam!!(); ek += s.videolar; n++ }
+            while (s.devam != null && n < 15) { s = s.devam(); ek += s.videolar; n++ }
             ek to s.devam
         }) { r ->
             kanalYukleniyor = false
