@@ -1,6 +1,6 @@
 {
   "surum": 1,
-  "guncelleme": "2026-12-13",
+  "guncelleme": "2026-12-27",
   "kategoriler": [
     {
       "id": "bilim",
@@ -833,6 +833,22 @@
       "kategori": "cizgi",
       "kisiler": [
         "oyku"
+      ]
+    },
+    {
+      "ad": "Baso",
+      "url": "https://www.youtube.com/@Baso",
+      "kategori": "dunya",
+      "kisiler": [
+        "burak"
+      ]
+    },
+    {
+      "ad": "Merak Sendromu",
+      "url": "https://www.youtube.com/@MerakSendromu",
+      "kategori": "bilim",
+      "kisiler": [
+        "burak"
       ]
     }
   ]
