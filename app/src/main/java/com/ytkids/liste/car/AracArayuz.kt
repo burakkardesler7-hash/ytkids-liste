@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -14,17 +16,18 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.ytkids.liste.Oynatma
 import com.ytkids.liste.R
+import com.ytkids.liste.ui.AracBaglam
+import com.ytkids.liste.ui.AracRenk
 import com.ytkids.liste.ui.Cubuk
+import com.ytkids.liste.ui.DokunmaIzi
 import com.ytkids.liste.ui.Dugme
 import com.ytkids.liste.ui.IkonDugme
-import com.ytkids.liste.ui.KanalKutusu
 import com.ytkids.liste.ui.Klavye
 import com.ytkids.liste.ui.MP
-import com.ytkids.liste.ui.OranliKutu
 import com.ytkids.liste.ui.Tema
-import com.ytkids.liste.ui.VideoKarti
 import com.ytkids.liste.ui.WC
-import com.ytkids.liste.ui.daire
+import com.ytkids.liste.ui.aracPinTusAdimiDp
+import com.ytkids.liste.ui.aracYuzeyi
 import com.ytkids.liste.ui.eklePaneli
 import com.ytkids.liste.ui.flp
 import com.ytkids.liste.ui.hizPaneli
@@ -39,27 +42,28 @@ import com.ytkids.liste.ui.tikla
 import com.ytkids.liste.ui.yazi
 import com.ytkids.liste.ui.yuvarla
 import com.ytkids.liste.veri.Depo
+import com.ytkids.liste.veri.GenelAkis
 import com.ytkids.liste.veri.KanalOge
 import com.ytkids.liste.veri.Kisi
-import com.ytkids.liste.veri.Renk
 import com.ytkids.liste.veri.Sira
 import com.ytkids.liste.veri.VideoOge
 import com.ytkids.liste.veri.YtKaynak
 import com.ytkids.liste.veri.sureYazi
 
 /**
- * Araç ekranının tamamı (tasarım rehberi 2-9). Android Auto yüzeyindeki sanal ekranda çizilir;
+ * Araç ekranının tamamı ("Üçlü video kartları" tasarımı). Android Auto yüzeyindeki sanal ekranda çizilir;
  * dokunma ve kaydırma CarSurfaceRenderer'dan gelir. YouTube oynatıcısı [webKap] içindedir ve
  * oynatıcı, küçük oynatıcı ya da geniş ekran alanının üstüne taşınır.
  */
 @SuppressLint("ViewConstructor")
-class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx), Depo.Dinleyici, Oynatma.Dinleyici {
+class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(AracBaglam(ctx)), Depo.Dinleyici, Oynatma.Dinleyici {
 
     enum class Mod { KIM, ANA, OYNATICI, GENIS }
-    enum class Sekme { ANASAYFA, KANALLAR, KANAL_ICI, SECTIKLERIM, ARA }
+    enum class Sekme { ANASAYFA, BOLUMLER, KANALLAR, KANAL_ICI, SECTIKLERIM, ARA }
 
     private val o = ctx.olcu()
-    private val genislikDp get() = resources.displayMetrics.widthPixels / o.d
+    private val genislikDp get() = (if (width > 0) width else resources.displayMetrics.widthPixels) / o.d
+    private val yukseklikDp get() = (if (height > 0) height else resources.displayMetrics.heightPixels) / o.d
 
     private var kisi: Kisi? = null
     private var mod = Mod.KIM
@@ -77,6 +81,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var genelDevam: (() -> YtKaynak.Sayfa)? = null
     private var genelYukleniyor = false
     private var genelSorgu: String? = null
+    private var genelHata = false
 
     private var aramaMetni = ""
     private var aramaSonuc: List<VideoOge>? = null
@@ -84,59 +89,91 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private var aramaYukleniyor = false
     private var klavyeAcik = false
     private var dinliyor = false
+    private var aramaYazisi: TextView? = null
 
-    /** Araç gidiyor mu? Bilinmiyorsa güvenli taraf: gidiyor. */
-    var gidiyor = true
-        set(v) { if (field != v) { field = v; if (v) klavyeAcik = false; if (mod == Mod.ANA && sekme == Sekme.ARA) ciz() } }
+    /**
+     * Araç gidiyor mu? null: hız okunamıyor. O zaman kendi klavyemiz açılmaz; Android Auto'nun arama
+     * ekranı açılır ([aaKlavyesi]), klavyeye araç duruyorsa Android Auto kendisi izin verir.
+     */
+    var gidiyor: Boolean? = null
+        set(v) { if (field != v) { field = v; if (v != false) klavyeAcik = false; if (mod == Mod.ANA && sekme == Sekme.ARA) cizIste(300) } }
 
-    private val ekranKatmani = FrameLayout(ctx)
-    val webKap = FrameLayout(ctx)
-    private val videoUstu = FrameLayout(ctx)
-    private val pencereKatmani = FrameLayout(ctx)
+    /** Android Auto'nun kendi arama ekranını açar; telefondaki denemede yoktur. */
+    var aaKlavyesi: ((Kisi) -> Unit)? = null
+
+    private val ekranKatmani = FrameLayout(context)
+    val webKap = FrameLayout(context)
+    private val videoUstu = FrameLayout(context)
+    private val pencereKatmani = FrameLayout(context)
     private val bildirimYazisi: TextView
+    private val dokunmaIzi = DokunmaIzi(context)
 
     private var kaydirici: ScrollView? = null
     private var kaydirmaYeri = mutableMapOf<String, Int>()
+    private var cizilenAnahtar = ""
+    private var siraListesi: ScrollView? = null      // oynatıcıdaki "Sıradaki videolar"
+    private var sonListeKaymasi = 0L
     private var videoHedefi: View? = null
     private var hedefKose = 0f
     private val ilerlemeler = mutableListOf<Cubuk>()
     private val oynatDugmeleri = mutableListOf<(Boolean) -> Unit>()
     private val zamanYazilari = mutableListOf<TextView>()
+    private val hizDugmeleri = mutableListOf<IkonDugme>()
+    private val tekrarDugmeleri = mutableListOf<View>()   // üst üste basılabilen: 10 sn geri / ileri
     private var cizilenVideo: String? = null
     private var cizilenSiraBoyu = -1
     private var kaydirmaBirikimi = 0f
     private val ustuGizle = Runnable { ustuGorunur(false) }
-    // Ana sayfada bir anda en çok bu kadar kart çizilir; aşağı kaydırdıkça artar
-    private var gosterilen = SAYFA_KART
-    private var gosterilenAnahtar = ""
-    // Kullanıcı dokunurken/kaydırırken ekranı baştan çizmeyiz (takılma ve kaçan dokunma olmasın)
+    // Listelerde önce bu kadar kart çizilir; aşağı kaydırdıkça sona eklenir (sayfa anahtarı -> kart sayısı)
+    private val gosterilenler = mutableMapOf<String, Int>()
+
+    // Kullanıcı dokunurken/kaydırırken ve pencere (PIN, hız, ekle) açıkken ekranı baştan çizmeyiz:
+    // takılma, geç tepki ve kaçan dokunma olmasın
     private var sonEtkilesim = 0L
-    private val depoCiz = object : Runnable {
+    private var sonKayma = 0L
+    private var sessizlikMs = SAKIN_MS
+    private var bekleyenCiz = false
+    private var degisimSayaci = 0          // ekran ya da pencere her değiştiğinde artar
+    private var sonDokunmaDegisimi = 0
+    private var gecisVar = false           // PIN doğrulandı, Genel açılıyor
+    private val cizIsi = object : Runnable {
         override fun run() {
-            val bekle = 1500 - (SystemClock.uptimeMillis() - sonEtkilesim)
+            if (pencereKatmani.visibility == VISIBLE) { bekleyenCiz = true; return }
+            val simdi = SystemClock.uptimeMillis()
+            val bekle = maxOf(sessizlikMs - (simdi - sonEtkilesim), 250 - (simdi - sonKayma))
             if (bekle > 0) { postDelayed(this, bekle); return }
+            sessizlikMs = SAKIN_MS
             if (mod == Mod.ANA || mod == Mod.KIM) ciz()
         }
     }
 
+    /** Arkadan gelen değişiklik için çizim: son dokunmadan [sessizlik] ms sonra ve kaydırma bitince yapılır. */
+    private fun cizIste(sessizlik: Long = SAKIN_MS, gecikme: Long = 0) {
+        sessizlikMs = minOf(sessizlikMs, sessizlik)
+        removeCallbacks(cizIsi)
+        postDelayed(cizIsi, gecikme)
+    }
+
     init {
-        background = Tema.aracZemini(o.d)
+        setBackgroundColor(AracRenk.ZEMIN)
         addView(ekranKatmani, flp(MP, MP))
         webKap.setBackgroundColor(Color.BLACK)
         addView(webKap, flp(1, 1, Gravity.TOP or Gravity.START))
         addView(videoUstu, flp(1, 1, Gravity.TOP or Gravity.START))
-        pencereKatmani.setBackgroundColor(Color.argb(150, 0, 0, 0))
+        pencereKatmani.setBackgroundColor(Color.argb(190, 0, 0, 0))
         pencereKatmani.visibility = GONE
         pencereKatmani.tikla { pencereKapat() }
         addView(pencereKatmani, flp(MP, MP))
-        bildirimYazisi = ctx.yazi("", 15f, 700, satir = 2).apply {
-            background = Tema.duz(Color.argb(235, 20, 23, 26), 22f, o.d)
-            setPadding(o.px(22), o.px(12), o.px(22), o.px(12))
+        bildirimYazisi = context.yazi("", 21f, 600, AracRenk.YAZI, satir = 2).apply {
+            background = Tema.duz(AracRenk.SECILI, 16f, o.d)
+            setPadding(o.px(24), o.px(16), o.px(24), o.px(16))
             gravity = Gravity.CENTER
             visibility = GONE
             elevation = o.px(20).toFloat()
         }
         addView(bildirimYazisi, flp(WC, WC, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, alt = o.px(28)))
+        dokunmaIzi.elevation = o.px(30).toFloat()
+        addView(dokunmaIzi, flp(MP, MP))
         viewTreeObserver.addOnGlobalLayoutListener { konumla() }
 
         // Son izleyen çocuk hatırlanır: doğrudan onun ana sayfası açılır (Genel her seferinde PIN ister).
@@ -149,13 +186,19 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     override fun onDetachedFromWindow() {
-        Depo.birak(this); Oynatma.birak(this)
-        removeCallbacks(ustuGizle); removeCallbacks(depoCiz)
+        Depo.birak(this); Oynatma.birak(this); GenelAkis.kapat(this)
+        removeCallbacks(ustuGizle); removeCallbacks(cizIsi)
         super.onDetachedFromWindow()
     }
 
     /** Kanallar tek tek yüklenirken art arda gelen haberleri birleştirip tek kez çizer. */
-    override fun depoDegisti() { removeCallbacks(depoCiz); postDelayed(depoCiz, 600) }
+    override fun depoDegisti() = cizIste(gecikme = 600)
+
+    /** Ölçüler ekranın gerçek boyuna göre: boy değişince yeniden çizilir. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (ekranKatmani.childCount > 0) post { ciz() }
+    }
 
     override fun oynatmaDegisti() {
         Oynatma.sonHata?.let { if (it != sonGosterilenHata) { sonGosterilenHata = it; bildir(it) } }
@@ -171,13 +214,42 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     // ======================= Dış girişler (Android Auto'dan) =======================
 
+    /** Araçtan ve telefondaki denemeden gelen bütün dokunmalar buradan geçer. */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        sonEtkilesim = SystemClock.uptimeMillis()
+        if (gecisVar) return true
+        // İz, dokunmanın işinden önce çizilsin: ağır bir ekran açılacaksa bile tepki hemen görünür
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) dokunmaIzi.goster(e.x, e.y)
+        return super.dispatchTouchEvent(e)
+    }
+
     fun dokun(x: Float, y: Float) {
+        sonDokunmaDegisimi = degisimSayaci
         val t = SystemClock.uptimeMillis()
-        sonEtkilesim = t
         val d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
         val u = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0)
         dispatchTouchEvent(d); dispatchTouchEvent(u)
         d.recycle(); u.recycle()
+    }
+
+    /**
+     * Android Auto iki hızlı dokunmayı onClick yerine "yakınlaştır" olarak verir; işlenmezse dokunma kaybolur.
+     * [ilkiGeldi]: ilk dokunma onClick olarak ulaştı mı. [yaricapPx]: iki dokunmanın çift sayılabildiği uzaklık.
+     */
+    fun ciftDokun(x: Float, y: Float, ilkiGeldi: Boolean, yaricapPx: Float) {
+        // İlk dokunma ekranı değiştirdiyse ikincisi artık başka bir düğmeye denk gelir
+        if (ilkiGeldi && degisimSayaci != sonDokunmaDegisimi) return
+        val pencere = pencereKatmani.visibility == VISIBLE
+        // Konum ilk dokunmanındır. Yarıçap tuş adımından büyükse ikinci rakam komşu tuş olabilir: yanlış rakam yazmayalım
+        if (pinAcik && o.px(aracPinTusAdimiDp) <= yaricapPx) { Log.i(TAG, "Çift dokunma PIN'de belirsiz, atlandı"); return }
+        val tekrarli = pencere || klavyeAcik || tekrarDugmeleri.any { v ->
+            val r = Rect()
+            v.isShown && v.getGlobalVisibleRect(r) && r.contains(x.toInt(), y.toInt())
+        }
+        when {
+            !ilkiGeldi && tekrarli -> { dokun(x, y); dokun(x, y) }
+            !ilkiGeldi || tekrarli -> dokun(x, y)
+        }
     }
 
     /** [dy] > 0: parmak yukarı (içerik aşağı kayar). */
@@ -187,8 +259,16 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         when (mod) {
             Mod.ANA -> kaydirici?.scrollBy(0, dy.toInt())
             Mod.OYNATICI -> {
-                kaydirmaBirikimi += dy
-                if (kaydirmaBirikimi < -o.px(60)) { kaydirmaBirikimi = 0f; kucult() }
+                // Liste kayabildiği sürece liste kayar; başındayken aşağı kaydırma videoyu küçültür
+                val l = siraListesi
+                if (l != null && l.canScrollVertically(if (dy > 0) 1 else -1)) {
+                    l.scrollBy(0, dy.toInt())
+                    sonListeKaymasi = sonEtkilesim
+                    kaydirmaBirikimi = 0f
+                } else if (sonEtkilesim - sonListeKaymasi > 400) {
+                    kaydirmaBirikimi += dy
+                    if (kaydirmaBirikimi < -o.px(60)) { kaydirmaBirikimi = 0f; kucult() }
+                }
             }
             else -> {}
         }
@@ -196,8 +276,12 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
 
     fun firlat(vy: Float) {
         sonEtkilesim = SystemClock.uptimeMillis()
-        if (mod == Mod.ANA && pencereKatmani.visibility != VISIBLE) kaydirici?.fling(-vy.toInt())
-        if (mod == Mod.OYNATICI && vy > o.px(800)) kucult()
+        if (pencereKatmani.visibility == VISIBLE) return
+        if (mod == Mod.ANA) kaydirici?.fling(-vy.toInt())
+        if (mod == Mod.OYNATICI) {
+            if (sonEtkilesim - sonListeKaymasi < 400) siraListesi?.fling(-vy.toInt())
+            else if (vy > o.px(800)) kucult()
+        }
     }
 
     /** Geri tuşu / AA geri: bir üst duruma döner. */
@@ -207,6 +291,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             mod == Mod.GENIS -> { mod = Mod.OYNATICI; ciz() }
             mod == Mod.OYNATICI -> kucult()
             mod == Mod.ANA && sekme == Sekme.KANAL_ICI -> { sekme = Sekme.KANALLAR; ciz() }
+            mod == Mod.ANA && (sekme == Sekme.SECTIKLERIM || (bolum != null && sekme == Sekme.ANASAYFA)) -> bolumdenCik()
             mod == Mod.ANA && sekme != Sekme.ANASAYFA -> { sekme = Sekme.ANASAYFA; ciz() }
             else -> return false
         }
@@ -222,9 +307,9 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             if (s == Sekme.KANAL_ICI) Depo.kanallar(k).firstOrNull()?.let { kanalAc(it) } else sekmeAc(s)
         }
         when (ekran) {
-            "oynatici", "genis", "hiz" -> {
+            "oynatici", "genis", "hiz", "mini" -> {
                 val l = Depo.anaSayfa(k)
-                if (l.isNotEmpty()) { Oynatma.baslat(k, l, 0); mod = if (ekran == "genis") Mod.GENIS else Mod.OYNATICI; ciz() }
+                if (l.isNotEmpty()) { Oynatma.baslat(k, l, 0); mod = when (ekran) { "genis" -> Mod.GENIS; "mini" -> Mod.ANA; else -> Mod.OYNATICI }; ciz() }
                 if (ekran == "hiz") pencereAc(context.hizPaneli(::pencereKapat))
             }
             "pin" -> { mod = Mod.KIM; ciz(); kisiyeGir(Kisi.GENEL) }
@@ -242,6 +327,16 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         mod = Mod.ANA; sekme = Sekme.ANASAYFA; bolum = null; karisik = false
         acikKanal = null; aramaMetni = ""; aramaSonuc = null; klavyeAcik = false
         genelListe = emptyList(); genelSorgu = null
+        if (k.genelMi) {
+            // Her girişte yeni karışım, baştan
+            gosterilenler.remove(kaydirmaAnahtari())
+            kaydirmaYeri.remove(kaydirmaAnahtari())
+            kaydirici = null
+            GenelAkis.ac(this, { cizIste() }) {
+                if (kisi?.genelMi == true) bildir(if (GenelAkis.liste.isEmpty()) "YouTube'a ulaşılamadı. İnternet bağlantısını kontrol et"
+                    else "YouTube'a ulaşılamadı, kayıtlı öneriler gösteriliyor")
+            }
+        } else GenelAkis.kapat(this)
         Depo.kanallariTazele(k)
         if (!k.genelMi && Oynatma.simdiki == null) Oynatma.hazirla(k, Depo.anaSayfa(k), Depo.sonVideo(k))
         ciz()
@@ -255,6 +350,19 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     private fun kucult() { mod = Mod.ANA; ciz() }
+
+    /** Bölümden çıkış: kişilerde Bölümler sayfasına, Genel'de Tümü'ne. */
+    private fun bolumdenCik() {
+        bolum = null
+        sekme = if (kisi?.genelMi == true) Sekme.ANASAYFA else Sekme.BOLUMLER
+        ciz()
+    }
+
+    private fun bolumAc(id: String?) {
+        bolum = id; genelHata = false; sekme = Sekme.ANASAYFA
+        kaydirmaYeri.remove(kaydirmaAnahtari()); gosterilenler.remove(kaydirmaAnahtari())
+        ciz()
+    }
 
     private fun sekmeAc(s: Sekme) {
         sekme = s
@@ -270,7 +378,11 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
     private val bildirimGizle = Runnable { bildirimYazisi.visibility = GONE }
 
-    private fun pencereAc(v: View) {
+    private var pinAcik = false
+
+    private fun pencereAc(v: View, pin: Boolean = false) {
+        degisimSayaci++
+        pinAcik = pin
         pencereKatmani.removeAllViews()
         pencereKatmani.addView(v)
         pencereKatmani.visibility = VISIBLE
@@ -278,19 +390,28 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     private fun pencereKapat() {
+        degisimSayaci++
+        pinAcik = false
         pencereKatmani.removeAllViews()
         pencereKatmani.visibility = GONE
+        if (mod == Mod.GENIS) ustuGorunur(true)
+        if (bekleyenCiz) { bekleyenCiz = false; cizIste() }
     }
 
     // ======================= Çizim =======================
 
     private fun ciz() {
-        removeCallbacks(depoCiz)
-        kaydirici?.let { kaydirmaYeri[kaydirmaAnahtari()] = it.scrollY }
+        removeCallbacks(cizIsi)
+        degisimSayaci++
+        kaydirici?.let { kaydirmaYeri[cizilenAnahtar] = it.scrollY }
+        cizilenAnahtar = kaydirmaAnahtari()
         ekranKatmani.removeAllViews()
-        ilerlemeler.clear(); oynatDugmeleri.clear(); zamanYazilari.clear()
+        ilerlemeler.clear(); oynatDugmeleri.clear(); zamanYazilari.clear(); hizDugmeleri.clear(); tekrarDugmeleri.clear()
         videoUstu.removeAllViews()
         kaydirici = null
+        siraListesi = null
+        gizlenenKatman = null
+        aramaYazisi = null
         videoHedefi = null
         cizilenVideo = Oynatma.simdiki?.id
         cizilenSiraBoyu = Oynatma.sira.size
@@ -302,12 +423,12 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             Mod.GENIS -> genisEkran()
         }
         ekranKatmani.addView(v, flp(MP, MP))
-        kaydirici?.let { s -> kaydirmaYeri[kaydirmaAnahtari()]?.let { y -> s.post { s.scrollTo(0, y) } } }
+        kaydirici?.let { s -> kaydirmaYeri[cizilenAnahtar]?.let { y -> s.post { s.scrollTo(0, y) } } }
         dinamikGuncelle()
         requestLayout()
     }
 
-    private fun kaydirmaAnahtari() = "${kisi?.id}/$sekme/$bolum/${acikKanal?.url}/$kanalSira"
+    private fun kaydirmaAnahtari() = "${kisi?.id}/$sekme/$bolum/${acikKanal?.url}/$kanalSira/${if (sekme == Sekme.ARA) aramaMetni else ""}"
 
     /** Oynatıcıyı (WebView) hedef alanın üstüne taşır. */
     private fun konumla() {
@@ -334,204 +455,277 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         val oran = if (Oynatma.sure > 0) (Oynatma.konum / Oynatma.sure).toFloat() else 0f
         ilerlemeler.forEach { it.oran = oran }
         oynatDugmeleri.forEach { it(Oynatma.oynuyor) }
-        val z = "${sureYazi(Oynatma.konum.toInt()).ifEmpty { "0:00" }} / ${sureYazi(Oynatma.sure.toInt()).ifEmpty { "–" }}"
-        zamanYazilari.forEach { t -> t.text = if (t.tag == "konum") sureYazi(Oynatma.konum.toInt()).ifEmpty { "0:00" }
-            else if (t.tag == "sure") sureYazi(Oynatma.sure.toInt()) else z }
+        zamanYazilari.forEach { t ->
+            t.text = if (t.tag == "konum") sureYazi(Oynatma.konum.toInt()).ifEmpty { "0:00" } else sureYazi(Oynatma.sure.toInt()) }
+        hizDugmeleri.forEach { it.ayarla(null, "Hız ${hizYazi(Oynatma.hiz)}") }
     }
 
-    // ---------- 2. Kim izliyor? ----------
+    // ---------- Kim izliyor? ----------
 
     private fun kimEkrani(): View {
         val c = context
         val kok = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        kok.addView(c.yazi("Kim izliyor?", 30f, 800), llp(WC, WC, alt = o.px(28)))
+        kok.addView(c.yazi("Kim izliyor?", 36f, 700, AracRenk.YAZI), llp(WC, WC, alt = o.px(28)))
         val satir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val yukseklikDp = (resources.displayMetrics.heightPixels / o.d - 190).coerceIn(200f, 300f)
-        val kartGenDp = minOf(220f, (genislikDp - 160) / 4)
+        val boyDp = (yukseklikDp - 170).coerceIn(230f, 330f)
+        val enDp = minOf(260f, (genislikDp - 40 - 3 * 20) / 4)
         Kisi.entries.forEachIndexed { i, k ->
-            val kart = FrameLayout(c).apply { background = Tema.metal(k.renk, 28f, o.d); tikla { kisiyeGir(k) } }
-            val ic = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-            val daire = FrameLayout(c).apply {
-                background = Tema.duz(Color.argb(56, 255, 255, 255), 55f, o.d); daire()
-                addView(c.yazi(k.harf, 46f, 700, Tema.yaziRengi(k.renk)).apply { gravity = Gravity.CENTER }, flp(MP, MP))
+            val kart = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = c.aracYuzeyi(koseDp = 20f, secili = k == Depo.sonKisi)
+                tikla { kisiyeGir(k) }
             }
-            ic.addView(daire, llp(o.px(110), o.px(110)))
-            ic.addView(c.yazi(k.ad, 26f, 800, Tema.yaziRengi(k.renk)), llp(WC, WC, ust = o.px(16)))
-            ic.addView(c.yazi(if (k.genelMi) "Bütün YouTube" else "${Depo.videoSayisi(k)} video", 14f, 600, Tema.yaziRengi(k.renk)),
-                llp(WC, WC, ust = o.px(6)))
-            kart.addView(ic, flp(WC, WC, Gravity.CENTER, alt = o.px(4)))
-            if (k.genelMi) kart.addView(c.yazi("PIN", 12f, 700).apply {
-                background = Tema.duz(Color.parseColor("#2b3137"), 12f, o.d); setPadding(o.px(14), o.px(5), o.px(14), o.px(5))
-            }, flp(WC, WC, Gravity.TOP or Gravity.END, sag = o.px(14), ust = o.px(14)))
-            if (k == Depo.sonKisi) kart.addView(c.yazi("Son izleyen", 11f, 700).apply {
-                background = Tema.duz(Color.argb(90, 0, 0, 0), 10f, o.d); setPadding(o.px(10), o.px(4), o.px(10), o.px(4))
-            }, flp(WC, WC, Gravity.TOP or Gravity.START, sol = o.px(14), ust = o.px(14)))
-            satir.addView(kart, llp(o.px(kartGenDp), o.px(yukseklikDp), sol = if (i == 0) 0 else o.px(26)))
+            kart.addView(c.rozet(k.ad, k.renk, 112, harf = k.harf).apply {
+                if (k == Depo.sonKisi) background = Tema.duz(AracRenk.ZEMIN, 56f, o.d) }, llp(o.px(112), o.px(112)))
+            kart.addView(c.yazi(k.ad, 30f, 700, AracRenk.YAZI), llp(WC, WC, ust = o.px(18)))
+            val bilgi = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            if (k.genelMi) bilgi.addView(c.ikon(R.drawable.ic_a_kilit, AracRenk.IKINCIL), llp(o.px(24), o.px(24), sag = o.px(6)))
+            bilgi.addView(c.yazi(if (k.genelMi) "Bütün YouTube" else "${Depo.videoSayisi(k)} video", 21f, 500, AracRenk.IKINCIL))
+            kart.addView(bilgi, llp(WC, WC, ust = o.px(8)))
+            satir.addView(kart, llp(o.px(enDp), o.px(boyDp), sol = if (i == 0) 0 else o.px(20)))
         }
         kok.addView(satir)
         return kok
     }
 
     private fun kisiyeGir(k: Kisi) {
-        if (k.genelMi) pencereAc(context.pinPaneli("Genel için PIN", ::pencereKapat) { kisiSec(Kisi.GENEL) })
-        else kisiSec(k)
+        if (!k.genelMi) { kisiSec(k); return }
+        pencereAc(context.pinPaneli("Genel için PIN", ::pencereKapat) {
+            // Pencere önce kapanmış görünsün; bu arada gelen dokunma arkadaki kişi kartına gitmesin
+            gecisVar = true
+            post { gecisVar = false; kisiSec(Kisi.GENEL) }
+        }, pin = true)
     }
 
-    // ---------- 3. Ana kabuk: sol menü + orta + Bölümler + küçük oynatıcı ----------
+    // ---------- Ana kabuk: sol menü + sayfa + küçük oynatıcı ----------
+
+    /** Hazırlanıp başlatılmamış video kişilerde "Devam et" kartıdır; küçük oynatıcı yalnız açılmış video içindir. */
+    private val miniVar get() = Oynatma.simdiki != null && (!Oynatma.yuklenmedi || kisi?.genelMi == true)
 
     private fun anaKabuk(): View {
         val c = context
         val k = kisi ?: return kimEkrani()
         val kok = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-        kok.addView(solMenu(k), llp(o.px(80), MP))
-
+        kok.addView(solMenu(k), llp(o.px(MENU_DP), MP))
         val orta = FrameLayout(c)
-        val icerik = when (sekme) {
-            Sekme.ANASAYFA -> anaSayfa(k)
+        orta.addView(when (sekme) {
+            Sekme.ANASAYFA -> if (k.genelMi) genelAnaSayfa() else anaSayfa(k)
+            Sekme.BOLUMLER -> bolumler(k)
             Sekme.KANALLAR -> kanallar(k)
             Sekme.KANAL_ICI -> kanalIci(k)
             Sekme.SECTIKLERIM -> sectiklerim(k)
             Sekme.ARA -> ara(k)
-        }
-        orta.addView(icerik, flp(MP, MP))
-        if (Oynatma.simdiki != null) orta.addView(miniOynatici(), flp(MP, o.px(72), Gravity.BOTTOM, sol = o.px(20), sag = o.px(20), alt = o.px(8)))
+        }, flp(MP, MP))
+        if (miniVar) orta.addView(miniOynatici(), flp(MP, o.px(88), Gravity.BOTTOM, sol = o.px(20), sag = o.px(20), alt = o.px(12)))
         kok.addView(orta, llp(0, MP, 1f))
-
-        if (sekme == Sekme.ANASAYFA || sekme == Sekme.SECTIKLERIM) kok.addView(bolumler(k), llp(o.px(112), MP))
         return kok
     }
 
     private fun solMenu(k: Kisi): View {
         val c = context
-        val ray = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.argb(200, 16, 19, 22))
-            setPadding(0, o.px(10), 0, o.px(10))
+        val menu = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(AracRenk.MENU)
+            setPadding(o.px(12), o.px(12), o.px(12), o.px(12))
         }
-        val logo = FrameLayout(c).apply {
-            background = Tema.duz(Tema.KIRMIZI, 13f, o.d)
-            addView(c.ikon(R.drawable.ic_oynat), flp(o.px(26), o.px(26), Gravity.CENTER))
-        }
-        ray.addView(logo, llp(o.px(44), o.px(44), alt = o.px(10)))
-        fun dugme(res: Int?, ad: String, s: Sekme?, is_: () -> Unit): IkonDugme {
-            val secili = s != null && (sekme == s || (s == Sekme.KANALLAR && sekme == Sekme.KANAL_ICI))
-            return IkonDugme(c, res, ad, if (secili) Tema.metal(k.renk, 14f, o.d) else Tema.gri(14f, o.d), dikey = true,
-                boy = 10f, renk = if (secili) Tema.yaziRengi(k.renk) else Tema.BEYAZ).apply { tikla(is_) }
+        val acik = when {
+            sekme == Sekme.KANAL_ICI -> Sekme.KANALLAR
+            sekme == Sekme.SECTIKLERIM || (sekme == Sekme.ANASAYFA && bolum != null && !k.genelMi) -> Sekme.BOLUMLER
+            else -> sekme
         }
         listOf(
-            Triple(R.drawable.ic_ev, "Ana sayfa", Sekme.ANASAYFA),
-            Triple(R.drawable.ic_oynat, "Kanallar", Sekme.KANALLAR),
-            Triple(R.drawable.ic_yildiz, "Seçtiklerim", Sekme.SECTIKLERIM),
-            Triple(R.drawable.ic_ara, "Ara", Sekme.ARA),
+            Triple(R.drawable.ic_a_ev, "Ana sayfa", Sekme.ANASAYFA),
+            Triple(R.drawable.ic_a_bolumler, "Bölümler", Sekme.BOLUMLER),
+            Triple(R.drawable.ic_a_kanallar, "Kanallar", Sekme.KANALLAR),
+            Triple(R.drawable.ic_a_ara, "Ara", Sekme.ARA),
         ).forEach { (res, ad, s) ->
-            ray.addView(dugme(res, ad, s) { if (s == Sekme.KANALLAR) acikKanal = null; sekmeAc(s) }, llp(o.px(64), o.px(60), alt = o.px(8)))
+            val secili = s == acik
+            menu.addView(IkonDugme(c, res, ad, c.aracYuzeyi(if (secili) AracRenk.SECILI else AracRenk.MENU), dikey = true,
+                boy = 20f, renk = AracRenk.YAZI, ikonDp = 32).apply {
+                if (secili) resim?.setColorFilter(AracRenk.VURGU)
+                tikla {
+                    // Açık sayfanın düğmesi başa döndürür
+                    if (s == sekme && (s != Sekme.ANASAYFA || bolum == null)) kaydirici?.scrollTo(0, 0)
+                    if (s == Sekme.ANASAYFA) bolum = null
+                    if (s == Sekme.KANALLAR) acikKanal = null
+                    sekmeAc(s)
+                }
+            }, llp(MP, 0, 1f, alt = o.px(12)))
         }
         // Kişi değiştir: kişinin baş harfi ve adı
-        val kisiDugmesi = LinearLayout(c).apply {
+        menu.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            background = Tema.gri(14f, o.d); setPadding(0, 0, 0, o.px(3))
-            addView(c.rozet(k.ad, k.renk, 22, harf = k.harf), llp(o.px(22), o.px(22), alt = o.px(3)))
-            addView(c.yazi(k.ad, 10f, 700).apply { gravity = Gravity.CENTER }, llp(MP, WC))
+            background = c.aracYuzeyi(AracRenk.MENU)
+            addView(c.rozet(k.ad, k.renk, 40, harf = k.harf), llp(o.px(40), o.px(40), alt = o.px(3)))
+            addView(c.yazi(k.ad, 20f, 600, AracRenk.YAZI), llp(WC, WC))
             tikla { mod = Mod.KIM; ciz() }
-        }
-        ray.addView(kisiDugmesi, llp(o.px(64), o.px(60)))
-        return ray
+        }, llp(MP, 0, 1f))
+        return menu
     }
 
-    private fun baslikSatiri(baslik: String, ek: String? = null): LinearLayout {
+    /** Sayfa başlığı; [geri] verilirse solunda büyük geri düğmesi olur. */
+    private fun baslikSatiri(baslik: String, ek: String? = null, geri: (() -> Unit)? = null): LinearLayout {
         val c = context
         return LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(c.yazi(baslik, 20f, 800))
-            if (ek != null) addView(c.yazi(ek, 13f, 600, Tema.IKINCIL), llp(WC, WC, sol = o.px(10)))
+            minimumHeight = o.px(if (geri != null) 64 else 40)
+            if (geri != null) addView(IkonDugme(c, R.drawable.ic_a_geri, "", c.aracYuzeyi(), dikey = false, ikonDp = 36).apply { tikla(geri) },
+                llp(o.px(76), o.px(64), sag = o.px(16)))
+            addView(c.yazi(baslik, 28f, 700, AracRenk.YAZI))
+            if (ek != null) addView(c.yazi(ek, 21f, 500, AracRenk.IKINCIL), llp(WC, WC, sol = o.px(14)))
         }
     }
 
-    /** Başlık + aşağı kayan içerik. Sona yaklaşınca [sonaYakin] çağrılır (sonsuz kaydırma). */
-    private fun kaydirilanSayfa(ust: View?, govde: View, sonaYakin: (() -> Unit)? = null): View {
+    /** Sabit üst bölüm + aşağı kayan içerik. Sona yaklaşınca [sonaYakin] çağrılır (sonsuz kaydırma). */
+    private fun kaydirilanSayfa(ust: View?, govde: View, kaydi: (() -> Unit)? = null, sonaYakin: (() -> Unit)? = null): View {
         val c = context
         val sv = ScrollView(c).apply {
             isVerticalScrollBarEnabled = true
             isFillViewport = true
             clipToPadding = false
             overScrollMode = OVER_SCROLL_NEVER
-            setPadding(o.px(20), 0, o.px(20), if (Oynatma.simdiki != null) o.px(96) else o.px(20))
+            setPadding(o.px(20), if (ust == null) o.px(24) else 0, o.px(20), o.px(if (miniVar) 124 else 20))
         }
         sv.addView(govde)
-        if (sonaYakin != null) sv.setOnScrollChangeListener { v, _, y, _, _ ->
-            val s = v as ScrollView
-            if (s.getChildAt(0).height - (y + s.height) < o.px(400)) sonaYakin()
+        sv.setOnScrollChangeListener { v, _, y, _, _ ->
+            sonKayma = SystemClock.uptimeMillis()
+            kaydi?.invoke()
+            if (govde.height - (y + v.height) < o.px(500)) sonaYakin?.invoke()
         }
         kaydirici = sv
         val kok = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        if (ust != null) kok.addView(ust, llp(MP, WC, sol = o.px(20), ust = o.px(14), sag = o.px(20), alt = o.px(12)))
+        if (ust != null) kok.addView(ust, llp(MP, WC, sol = o.px(20), ust = o.px(12), sag = o.px(20), alt = o.px(14)))
         kok.addView(sv, llp(MP, 0, 1f))
         return kok
     }
 
-    private fun ortaGenislikDp(bolumlerVar: Boolean) = genislikDp - 80 - (if (bolumlerVar) 112 else 0) - 40
+    private val sayfaGenislikDp get() = genislikDp - MENU_DP - 40
 
-    /** Video kartları, 4 sütun. */
-    private fun videoIzgarasi(liste: List<VideoOge>, bolumlerVar: Boolean, secildi: (Int) -> Unit,
-                              etiket: (VideoOge) -> String? = { null }): View {
+    /**
+     * Üç sütun video kartı. Uzun listelerde kartlar parça parça eklenir: sona yaklaşınca ekran baştan
+     * çizilmeden yeni satırlar eklenir; hepsi bitince [bitince] çağrılır (internetten devamı).
+     */
+    private fun videoSayfasi(ust: View?, tumu: List<VideoOge>, secildi: (VideoOge) -> Unit, bos: String, ilk: View? = null,
+                             gorunen: ((Int) -> Unit)? = null, bitince: (() -> Unit)? = null): View {
         val c = context
-        val genelMi = kisi?.genelMi == true
-        val kartDp = (ortaGenislikDp(bolumlerVar) - 3 * 16) / 4
-        val resimDp = (kartDp * 0.58f).toInt().coerceIn(90, 160)
-        val kartlar = liste.mapIndexed { i, v ->
-            VideoKarti(c, v, resimDp, if (genelMi) ({ pencereAc(c.eklePaneli(v, null, ::pencereKapat, ::bildir)) }) else null,
-                etiket(v)).apply { tikla { secildi(i) } }
+        if (tumu.isEmpty() && ilk == null) return kaydirilanSayfa(ust, bosMesaj(bos))
+        val anahtar = kaydirmaAnahtari()
+        val govde = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val toplam = tumu.size + (if (ilk != null) 1 else 0)
+        var sayi = 0
+        fun ekle(kadar: Int) {
+            for (bas in sayi until minOf(kadar, toplam) step SUTUN) {
+                val satir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+                for (i in bas until bas + SUTUN) {
+                    val v = when {
+                        i >= toplam -> View(c)
+                        ilk != null && i == 0 -> ilk
+                        else -> tumu[if (ilk != null) i - 1 else i].let { v -> videoKarti(v).apply { tikla { secildi(v) } } }
+                    }
+                    satir.addView(v, llp(0, WC, 1f, sol = if (i == bas) 0 else o.px(20)))
+                }
+                govde.addView(satir, llp(MP, WC, alt = o.px(30)))
+            }
+            sayi = minOf(kadar, toplam)
+            gosterilenler[anahtar] = kadar
         }
-        return c.izgara(kartlar, 4, 16, 22)
+        ekle(gosterilenler[anahtar] ?: SAYFA_KART)
+        var ekleniyor = false
+        var sayfa: ScrollView? = null
+        val gorunum = kaydirilanSayfa(ust, govde, kaydi = {
+            sayfa?.let { s -> if (gorunen != null && govde.height > 0)
+                gorunen(((s.scrollY + s.height) * sayi / govde.height + 1).coerceAtMost(sayi)) }
+        }) {
+            if (sayi < toplam) {
+                if (!ekleniyor) { ekleniyor = true; post { ekle(sayi + SAYFA_KART); ekleniyor = false } }
+            } else bitince?.invoke()
+        }
+        sayfa = kaydirici
+        return gorunum
     }
 
-    private fun bosMesaj(m: String): View = context.yazi(m, 16f, 600, Tema.IKINCIL, satir = 3).apply {
-        gravity = Gravity.CENTER; setPadding(o.px(40), o.px(60), o.px(40), o.px(60))
+    private val kartResimDp get() = ((sayfaGenislikDp - (SUTUN - 1) * 20) / SUTUN * 9 / 16).toInt()
+
+    private fun videoKarti(v: VideoOge): AracVideoKarti {
+        val genelMi = kisi?.genelMi == true
+        return AracVideoKarti(context, v, kartResimDp,
+            ekle = if (genelMi) ({ pencereAc(context.eklePaneli(v, null, ::pencereKapat, ::bildir)) }) else null,
+            etiket = if (!genelMi && v.genelden) "Genel'den eklendi" else null)
+    }
+
+    private fun bosMesaj(m: String): View = context.yazi(m, 24f, 500, AracRenk.IKINCIL, satir = 4).apply {
+        gravity = Gravity.CENTER; setPadding(o.px(60), o.px(60), o.px(60), o.px(60))
     }
 
     // ---------- Ana sayfa ----------
 
+    /** Kişinin ana sayfası: ilk kart kaldığı video, sonra bütün videolar. Bölüm seçiliyse yalnız o bölüm. */
     private fun anaSayfa(k: Kisi): View {
-        if (k.genelMi) return genelAnaSayfa()
-        val tumu = Sira.kur(Depo.anaSayfa(k), bolum, karisik = false)
-        val anahtar = kaydirmaAnahtari()
-        if (anahtar != gosterilenAnahtar) { gosterilenAnahtar = anahtar; gosterilen = SAYFA_KART }
-        val liste = tumu.take(gosterilen)
-        val baslik = baslikSatiri("${k.ad} · Ana sayfa", bolum?.let { Depo.kategoriAdi(it) })
-        val govde = if (liste.isEmpty()) bosMesaj(if (bolum != null) "Bu bölümde video yok." else
-            "Henüz video yok. Telefonda Video ekle'den ya da Genel'den ekleyebilirsin.")
-        else videoIzgarasi(liste, true, { i -> videoAc(oynatmaSirasi(tumu, i), oynatmaIndex(tumu, i)) },
-            { v -> if (v.genelden) "Genel'den eklendi" else null })
-        return kaydirilanSayfa(baslik, govde) {
-            if (gosterilen == liste.size && gosterilen < tumu.size) { gosterilen += SAYFA_KART; post { if (mod == Mod.ANA) ciz() } }
+        val b = bolum
+        val tumu = Sira.kur(Depo.anaSayfa(k), b, karisik = false)
+        val devam = Oynatma.simdiki?.takeIf { b == null && Oynatma.yuklenmedi }
+        val ust = b?.let { baslikSatiri(Depo.kategoriAdi(it), "${tumu.size} video", ::bolumdenCik) }
+        return videoSayfasi(ust, if (devam == null) tumu else tumu.filter { it.id != devam.id }, { v -> siradanAc(tumu, v) },
+            if (b != null) "Bu bölümde video yok." else "Henüz video yok. Telefonda Video ekle'den ya da Genel'den ekleyebilirsin.",
+            ilk = devam?.let { devamKarti(it) })
+    }
+
+    private fun devamKarti(v: VideoOge): View {
+        val kalanSn = (Oynatma.sure - Oynatma.konum).toInt()
+        val oran = if (Oynatma.sure > 0) (Oynatma.konum / Oynatma.sure).toFloat() else 0f
+        val kalan = if (Oynatma.sure > 0) "${(kalanSn + 59) / 60} dk kaldı" else ""
+        return AracVideoKarti(context, v, kartResimDp, null, devam = AracVideoKarti.Devam(oran, kalan)).apply {
+            tikla { mod = Mod.OYNATICI; if (Oynatma.yuklenmedi) Oynatma.oynatDuraklat(); ciz() }
         }
     }
 
-    /** Karışık açıksa tıklanan video başta, kalanı karışık; değilse liste olduğu gibi. */
-    private fun oynatmaSirasi(liste: List<VideoOge>, i: Int): List<VideoOge> =
-        if (!karisik) liste else listOf(liste[i]) + Sira.kur(liste - liste[i], null, true)
-    private fun oynatmaIndex(liste: List<VideoOge>, i: Int) = if (karisik) 0 else i
+    /** Karışık açıksa dokunulan video başta, kalanı karışık; değilse liste olduğu gibi. */
+    private fun siradanAc(liste: List<VideoOge>, v: VideoOge) {
+        if (karisik) videoAc(listOf(v) + Sira.kur(liste - v, null, true), 0) else videoAc(liste, liste.indexOf(v))
+    }
 
+    /** Genel · Tümü: ilgi alanına göre karışım (GenelAkis). Bölümler YouTube aramasıdır. */
     private fun genelAnaSayfa(): View {
-        val sorgu = bolum
-        if ((genelListe.isEmpty() || genelSorgu != sorgu) && !genelYukleniyor) {
+        bolum?.let { return genelBolum(it) }
+        GenelAkis.guncelle()
+        val tumu = GenelAkis.liste
+        return videoSayfasi(bolumDugmeleri(), tumu, { v -> videoAc(tumu, tumu.indexOf(v)) },
+            if (GenelAkis.yukleniyor) "YouTube'dan getiriliyor…" else "Video yok. İnternet gelince kendiliğinden dolacak.",
+            gorunen = { n -> GenelAkis.gorundu(n) }, bitince = { GenelAkis.dahaFazla() })
+    }
+
+    private fun genelBolum(sorgu: String): View {
+        if ((genelSorgu != sorgu || (genelListe.isEmpty() && !genelHata)) && !genelYukleniyor) {
             genelYukleniyor = true
             genelSorgu = sorgu
-            YtKaynak.calistir({ if (sorgu == null) YtKaynak.onerilenler() else YtKaynak.ara(sorgu) }) { r ->
+            genelListe = emptyList(); genelDevam = null
+            YtKaynak.calistir({ YtKaynak.ara(sorgu) }, onde = true) { r ->
                 genelYukleniyor = false
+                genelHata = r.isFailure || r.getOrNull()?.videolar.isNullOrEmpty()
                 r.onSuccess { genelListe = it.videolar; genelDevam = it.devam }
                     .onFailure { genelListe = emptyList(); bildir("YouTube'a ulaşılamadı. İnternet bağlantısını kontrol et") }
-                if (mod == Mod.ANA && sekme == Sekme.ANASAYFA && kisi?.genelMi == true) ciz()
+                if (sekme == Sekme.ANASAYFA && kisi?.genelMi == true) cizIste(BEKLENEN_MS)
             }
         }
-        val baslik = baslikSatiri("Genel · bütün YouTube", sorgu)
-        val govde = when {
-            genelYukleniyor && genelListe.isEmpty() -> bosMesaj("YouTube'dan getiriliyor…")
-            genelListe.isEmpty() -> bosMesaj("Video bulunamadı.")
-            else -> videoIzgarasi(genelListe, true, { i -> videoAc(genelListe, i) })
+        val liste = genelListe
+        return videoSayfasi(bolumDugmeleri(), liste, { v -> videoAc(liste, liste.indexOf(v)) },
+            if (genelYukleniyor) "YouTube'dan getiriliyor…" else "Video gelmedi. Yeniden denemek için bölüme bir daha dokun; kayıtlı öneriler Tümü'nde.",
+            bitince = { dahaFazla(genelDevam, { genelYukleniyor }, { genelYukleniyor = it }) { s ->
+                genelListe = (genelListe + s.videolar).distinctBy { it.id }; genelDevam = s.devam } })
+    }
+
+    /** Genel'in üstündeki bölüm düğmeleri. Sığmayanlar Bölümler sayfasındadır; oradan seçilen son düğmede görünür. */
+    private fun bolumDugmeleri(): View {
+        val c = context
+        val kisa = GENEL_BOLUMLERI.take(4)
+        val gorunenler = bolum.let { b -> if (b == null || b in kisa) kisa else kisa.dropLast(1) + b }
+        return LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            (listOf<String?>(null) + gorunenler).forEachIndexed { i, b ->
+                addView(Dugme(c, b ?: "Tümü", c.aracYuzeyi(secili = bolum == b), 22f, AracRenk.YAZI, 600).apply { tikla { bolumAc(b) } },
+                    llp(0, o.px(64), 1f, sol = if (i == 0) 0 else o.px(12)))
+            }
         }
-        return kaydirilanSayfa(baslik, govde) { dahaFazla(genelDevam, { genelYukleniyor }, { genelYukleniyor = it }) { s ->
-            genelListe = (genelListe + s.videolar).distinctBy { it.id }; genelDevam = s.devam } }
     }
 
     private fun dahaFazla(devam: (() -> YtKaynak.Sayfa)?, yukleniyor: () -> Boolean, yukle: (Boolean) -> Unit,
@@ -541,59 +735,55 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         yukle(true)
         YtKaynak.calistir(d) { r ->
             yukle(false)
-            r.onSuccess { ekle(it); if (mod == Mod.ANA) ciz() }
+            r.onSuccess { ekle(it); cizIste(BEKLENEN_MS) }
         }
     }
 
-    // ---------- Bölümler (sağ sütun) ----------
+    // ---------- Bölümler ----------
+
+    private fun kutuIzgarasi(kutular: List<View>, boyDp: Int): View {
+        val izgara = context.izgara(kutular, SUTUN, 16, 16)
+        for (i in 0 until izgara.childCount) (izgara.getChildAt(i) as LinearLayout).let { s ->
+            for (j in 0 until s.childCount) s.getChildAt(j).layoutParams.height = o.px(boyDp)
+        }
+        return izgara
+    }
 
     private fun bolumler(k: Kisi): View {
         val c = context
-        val sutun = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.argb(110, 16, 19, 22))
-            setPadding(0, o.px(14), 0, o.px(10))
+        if (k.genelMi) return kaydirilanSayfa(baslikSatiri("Bölümler"), kutuIzgarasi(GENEL_BOLUMLERI.map { b ->
+            AracBolumKutusu(c, b, null, null, null).apply { tikla { bolumAc(b) } } }, 104))
+        val videolar = Depo.anaSayfa(k).groupBy { it.kategori }
+        val kutular = mutableListOf<View>(
+            AracBolumKutusu(c, "Seçtiklerim", "${Depo.secilenler(k).size} video", null, R.drawable.ic_a_yildiz).apply {
+                tikla { bolum = null; sekmeAc(Sekme.SECTIKLERIM) } },
+            AracBolumKutusu(c, "Karışık oynat", if (karisik) "Açık" else "Kapalı", null, R.drawable.ic_a_karisik, secili = karisik).apply {
+                tikla { karisik = !karisik; bildir(if (karisik) "Videolar karışık sırayla oynayacak" else "Videolar sırayla oynayacak"); ciz() } })
+        Depo.bolumler(k).forEach { b ->
+            val l = videolar[b.id].orEmpty()
+            kutular += AracBolumKutusu(c, b.ad, "${l.size} video", l.firstOrNull()?.kucukResim, null).apply { tikla { bolumAc(b.id) } }
         }
-        sutun.addView(c.yazi("BÖLÜMLER", 10f, 700, Tema.BOLUM_BASLIGI).apply { letterSpacing = .12f }, llp(WC, WC, alt = o.px(10)))
-        val ic = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        val secenekler: List<Pair<String?, String>> = listOf<Pair<String?, String>>(null to "Tümü") +
-            if (k.genelMi) GENEL_BOLUMLERI.map { it to it } else Depo.bolumler(k).map { it.id to it.ad }
-        secenekler.forEach { (id, ad) ->
-            val secili = bolum == id
-            ic.addView(Dugme(c, ad, if (secili) Tema.gumus(12f, o.d) else Tema.gri(12f, o.d), 12f,
-                if (secili) Tema.GUMUS_YAZI else Tema.BEYAZ).apply {
-                yazi.maxLines = 2; yazi.gravity = Gravity.CENTER
-                tikla { bolum = id; kaydirmaYeri.remove(kaydirmaAnahtari()); ciz() }
-            }, llp(o.px(92), o.px(46), alt = o.px(8)))
-        }
-        val sv = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(ic) }
-        sutun.addView(sv, llp(MP, 0, 1f))
-        if (!k.genelMi) sutun.addView(Dugme(c, "Karışık", if (karisik) Tema.metal(Renk.TURUNCU, 12f, o.d) else Tema.gri(12f, o.d), 12f).apply {
-            tikla { karisik = !karisik; bildir(if (karisik) "Karışık oynatma açık" else "Sırayla oynatma"); ciz() }
-        }, llp(o.px(92), o.px(46), ust = o.px(6)))
-        return sutun
+        return kaydirilanSayfa(baslikSatiri("Bölümler"), kutuIzgarasi(kutular, 104))
     }
 
-    // ---------- 4. Kanallar ----------
+    private fun sectiklerim(k: Kisi): View {
+        val liste = Depo.secilenler(k)
+        return videoSayfasi(baslikSatiri("Seçtiklerim", "${liste.size} video", ::bolumdenCik), liste, { v -> siradanAc(liste, v) },
+            "Seçtiklerin burada görünür. Genel'deki Ekle düğmesiyle ya da telefondan video ekleyebilirsin.")
+    }
+
+    // ---------- Kanallar ----------
 
     private fun kanallar(k: Kisi): View {
         val c = context
         val liste = Depo.kanallar(k)
-        val baslik = baslikSatiri("Kanallarım", "· ${liste.size} kanal")
+        val baslik = baslikSatiri("Kanallar", "${liste.size} kanal")
         if (liste.isEmpty()) return kaydirilanSayfa(baslik, bosMesaj(
-            "Henüz kanal yok. Genel'de bir kanalın yanındaki + Ekle ile ya da telefondan kanal ekleyebilirsin."))
-        val kutular = liste.map { kanal ->
-            KanalKutusu(c, kanal, Depo.yeniSayisi(kanal),
-                if (k.genelMi) ({ pencereAc(c.eklePaneli(null, kanal, ::pencereKapat, ::bildir)) }) else null).apply {
-                tikla { kanalAc(kanal) }
-                layoutParams = llp(MP, o.px(190))
-            }
-        }
-        val izgara = c.izgara(kutular, 5, 16, 16)
-        for (i in 0 until izgara.childCount) (izgara.getChildAt(i) as LinearLayout).let { s ->
-            for (j in 0 until s.childCount) s.getChildAt(j).layoutParams.height = o.px(190)
-        }
-        return kaydirilanSayfa(baslik, izgara)
+            "Henüz kanal yok. Genel'de bir kanalın yanındaki Ekle ile ya da telefondan kanal ekleyebilirsin."))
+        return kaydirilanSayfa(baslik, kutuIzgarasi(liste.map { kanal ->
+            AracKanalKutusu(c, kanal, Depo.yeniSayisi(kanal),
+                if (k.genelMi) ({ pencereAc(c.eklePaneli(null, kanal, ::pencereKapat, ::bildir)) }) else null).apply { tikla { kanalAc(kanal) } }
+        }, 116))
     }
 
     private fun kanalAc(kanal: KanalOge) {
@@ -618,7 +808,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
                 kisi?.let { Depo.kanalaBakildi(it, kanal.url) }
                 if (kanalSira == 2) tumunuYukle(kanal)
             }.onFailure { bildir("Kanal yüklenemedi. İnternet bağlantısını kontrol et") }
-            if (mod == Mod.ANA && sekme == Sekme.KANAL_ICI) ciz()
+            if (sekme == Sekme.KANAL_ICI) cizIste(BEKLENEN_MS)
         }
     }
 
@@ -630,7 +820,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
             val ek = mutableListOf<VideoOge>()
             var s = d(); ek += s.videolar
             var n = 1
-            while (s.devam != null && n < 15) { s = s.devam!!(); ek += s.videolar; n++ }
+            while (s.devam != null && n < 15) { s = s.devam(); ek += s.videolar; n++ }
             ek to s.devam
         }) { r ->
             kanalYukleniyor = false
@@ -639,7 +829,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
                 kanalListesi = (kanalListesi + ek.map { it.copy(kategori = kanal.kategori) }).distinctBy { it.id }
                 kanalDevam = devam
             }
-            if (mod == Mod.ANA && sekme == Sekme.KANAL_ICI) ciz()
+            if (sekme == Sekme.KANAL_ICI) cizIste(BEKLENEN_MS)
         }
     }
 
@@ -647,57 +837,50 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         val c = context
         val kanal = acikKanal ?: return kanallar(k)
         val ust = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ust.addView(IkonDugme(c, R.drawable.ic_geri, "", Tema.gri(14f, o.d), dikey = false, ikonDp = 24).apply {
+        ust.addView(IkonDugme(c, R.drawable.ic_a_geri, "", c.aracYuzeyi(), dikey = false, ikonDp = 36).apply {
             tikla { sekme = Sekme.KANALLAR; acikKanal = null; ciz() }
-        }, llp(o.px(52), o.px(52), sag = o.px(14)))
-        ust.addView(c.rozet(kanal.ad, Tema.renkFor(kanal.ad), 60, kanal.avatar), llp(o.px(60), o.px(60), sag = o.px(12)))
+        }, llp(o.px(76), o.px(64), sag = o.px(14)))
+        ust.addView(c.rozet(kanal.ad, Tema.renkFor(kanal.ad), 64, kanal.avatar), llp(o.px(64), o.px(64), sag = o.px(12)))
         val adlar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        adlar.addView(c.yazi(kanal.ad, 22f, 800))
-        val bilgi = listOfNotNull("${kanalListesi.size} video", kanal.kategori.takeIf { it.isNotEmpty() }?.let { Depo.kategoriAdi(it) },
-            if (kanalYukleniyor) "yükleniyor…" else null).joinToString(" · ")
-        adlar.addView(c.yazi(bilgi, 13f, 500, Tema.IKINCIL), llp(WC, WC, ust = o.px(2)))
+        adlar.addView(c.yazi(kanal.ad, 24f, 700, AracRenk.YAZI, satir = 2))
+        adlar.addView(c.yazi(if (kanalYukleniyor) "Yükleniyor…" else "${kanalListesi.size} video", 19f, 500, AracRenk.IKINCIL),
+            llp(WC, WC, ust = o.px(2)))
         ust.addView(adlar, llp(0, WC, 1f))
-        if (k.genelMi) ust.addView(Dugme(c, "+ Ekle", Tema.metal(Renk.SARI, 12f, o.d), 13f, Tema.SARI_YAZI).apply {
-            setPadding(o.px(16), 0, o.px(16), 0); tikla { pencereAc(c.eklePaneli(null, kanal, ::pencereKapat, ::bildir)) }
-        }, llp(WC, o.px(46), sag = o.px(10)))
-        if (!kanal.listeMi) listOf("Son yüklenenler", "Popüler", "İlk yüklenenler").forEachIndexed { i, ad ->
-            val secili = kanalSira == i
-            ust.addView(Dugme(c, ad, if (secili) Tema.gumus(12f, o.d) else Tema.gri(12f, o.d), 13f,
-                if (secili) Tema.GUMUS_YAZI else Tema.BEYAZ).apply {
-                setPadding(o.px(14), 0, o.px(14), 0)
+        if (k.genelMi) ust.addView(c.yanDugme(R.drawable.ic_a_ekle, "Ekle") {
+            pencereAc(c.eklePaneli(null, kanal, ::pencereKapat, ::bildir)) }, llp(o.px(112), o.px(64), sol = o.px(12)))
+        if (!kanal.listeMi) listOf("En yeni", "Popüler", "En eski").forEachIndexed { i, ad ->
+            ust.addView(Dugme(c, ad, c.aracYuzeyi(secili = kanalSira == i), 21f, AracRenk.YAZI, 600).apply {
                 tikla { kanalSira = i; if (i == 2 && kanalDevam != null) tumunuYukle(kanal); ciz() }
-            }, llp(WC, o.px(46), sol = o.px(8)))
+            }, llp(o.px(118), o.px(64), sol = o.px(12)))
         }
         val liste = when (kanalSira) {
             1 -> kanalListesi.sortedByDescending { it.izlenme }
             2 -> kanalListesi.reversed()
             else -> kanalListesi
         }
-        val govde = when {
-            liste.isEmpty() && kanalYukleniyor -> bosMesaj("Kanal videoları getiriliyor…")
-            liste.isEmpty() -> bosMesaj("Bu kanalda video bulunamadı.")
-            else -> videoIzgarasi(liste, false, { i -> videoAc(liste, i) })
-        }
-        return kaydirilanSayfa(ust, govde) {
-            if (kanalSira == 0) dahaFazla(kanalDevam, { kanalYukleniyor }, { kanalYukleniyor = it }) { s ->
-                kanalListesi = (kanalListesi + s.videolar.map { it.copy(kategori = kanal.kategori) }).distinctBy { it.id }
-                kanalDevam = s.devam
-            }
-        }
+        return videoSayfasi(ust, liste, { v -> videoAc(liste, liste.indexOf(v)) },
+            if (kanalYukleniyor) "Kanal videoları getiriliyor…" else "Bu kanalda video bulunamadı.", bitince = {
+                if (kanalSira == 0) dahaFazla(kanalDevam, { kanalYukleniyor }, { kanalYukleniyor = it }) { s ->
+                    kanalListesi = (kanalListesi + s.videolar.map { it.copy(kategori = kanal.kategori) }).distinctBy { it.id }
+                    kanalDevam = s.devam
+                }
+            })
     }
 
-    // ---------- Seçtiklerim ----------
+    // ---------- Ara ----------
 
-    private fun sectiklerim(k: Kisi): View {
-        val liste = Sira.kur(Depo.secilenler(k), bolum, false)
-        val baslik = baslikSatiri("Seçtiklerim", "· ${liste.size} video")
-        val govde = if (liste.isEmpty()) bosMesaj("Seçtiklerin burada görünür. Genel'den + Ekle ile ya da telefondan video ekleyebilirsin.")
-        else videoIzgarasi(liste, true, { i -> videoAc(oynatmaSirasi(liste, i), oynatmaIndex(liste, i)) },
-            { v -> if (v.genelden) "Genel'den eklendi" else null })
-        return kaydirilanSayfa(baslik, govde)
+    private fun aramaKutusuYazisi(k: Kisi) = when {
+        dinliyor -> "Dinliyorum…"
+        aramaMetni.isNotEmpty() -> aramaMetni + if (klavyeAcik) "|" else ""
+        gidiyor == true -> "Araç giderken yazılamaz, mikrofona dokun"
+        k.genelMi -> "YouTube'da ara"
+        else -> "${k.iyelik} videolarında ara"
     }
 
-    // ---------- 8. Ara ----------
+    private fun aramaYazisiniYenile(k: Kisi) {
+        aramaYazisi?.text = aramaKutusuYazisi(k)
+        aramaYazisi?.setTextColor(if (aramaMetni.isEmpty() || dinliyor) AracRenk.IKINCIL else AracRenk.YAZI)
+    }
 
     private fun ara(k: Kisi): View {
         val c = context
@@ -705,66 +888,64 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         val satir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val kutu = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = Tema.gumus(16f, o.d)
-            setPadding(o.px(20), 0, o.px(20), o.px(3))
-            addView(c.ikon(R.drawable.ic_ara, Tema.GUMUS_YAZI), llp(o.px(26), o.px(26), sag = o.px(12)))
-            val yer = when {
-                dinliyor -> "Dinliyorum…"
-                aramaMetni.isNotEmpty() -> aramaMetni + if (klavyeAcik) "|" else ""
-                gidiyor -> "Araç giderken yazılamaz, mikrofona dokun"
-                k.genelMi -> "YouTube'da ara"
-                else -> "${k.iyelik} videolarında ara"
-            }
-            addView(c.yazi(yer, 17f, 600, if (aramaMetni.isEmpty() || dinliyor) Color.parseColor("#7d8891") else Tema.GUMUS_YAZI), llp(0, WC, 1f))
-            tikla { if (gidiyor) bildir("Araç giderken yazılamaz, mikrofona dokun") else { klavyeAcik = true; ciz() } }
-        }
-        satir.addView(kutu, llp(0, o.px(58), 1f))
-        satir.addView(IkonDugme(c, R.drawable.ic_mikrofon, "", Tema.metal(Renk.TURUNCU, 16f, o.d), dikey = false, ikonDp = 30).apply {
-            tikla { sesliAra() }
-        }, llp(o.px(64), o.px(58), sol = o.px(12)))
-        satir.addView(c.yazi(if (gidiyor) "Araç\ngidiyor" else "Araç\nduruyor", 12f, 700, satir = 2).apply {
-            gravity = Gravity.CENTER
-            background = if (gidiyor) Tema.metal(Renk.TURUNCU, 16f, o.d) else Tema.gri(16f, o.d)
-            setPadding(o.px(10), 0, o.px(10), o.px(3))
-        }, llp(o.px(96), o.px(58), sol = o.px(12)))
-        ust.addView(satir)
-        ust.addView(c.yazi(if (k.genelMi) "Genel'de bütün YouTube'da arar." else
-            "Arama yalnız ${k.iyelik} kanallarında ve seçtiği videolarda yapılır.", 13f, 500, Tema.IKINCIL), llp(WC, WC, ust = o.px(10)))
-
-        val govde = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        if (klavyeAcik && !gidiyor) govde.addView(Klavye(c) { t ->
-            when (t) {
-                "Sil" -> aramaMetni = aramaMetni.dropLast(1)
-                "Ara" -> { klavyeAcik = false; aramaYap(aramaMetni); return@Klavye }
-                else -> if (aramaMetni.length < 60) aramaMetni += t
-            }
-            ciz()
-        }, llp(MP, WC, alt = o.px(16)))
-        val sonuc = aramaSonuc
-        when {
-            aramaYukleniyor -> govde.addView(bosMesaj("Aranıyor…"))
-            sonuc == null -> {
-                val son = Depo.sonAramalar(k)
-                if (son.isNotEmpty()) {
-                    govde.addView(c.yazi("Son aramalar", 16f, 700), llp(WC, WC, alt = o.px(10)))
-                    val sr = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-                    son.forEach { s -> sr.addView(Dugme(c, s, Tema.gri(12f, o.d), 14f).apply {
-                        setPadding(o.px(16), 0, o.px(16), 0); tikla { aramaMetni = s; aramaYap(s) }
-                    }, llp(WC, o.px(46), sag = o.px(10))) }
-                    govde.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(sr) })
+            background = c.aracYuzeyi()
+            setPadding(o.px(20), 0, o.px(20), 0)
+            addView(c.ikon(R.drawable.ic_a_ara, AracRenk.IKINCIL), llp(o.px(32), o.px(32), sag = o.px(14)))
+            addView(c.yazi("", 24f, 600).also { aramaYazisi = it }, llp(0, WC, 1f))
+            tikla {
+                val aa = aaKlavyesi
+                when {
+                    gidiyor == false -> { klavyeAcik = true; ciz() }
+                    gidiyor == null && aa != null -> aa(k)
+                    else -> bildir("Araç giderken yazılamaz, mikrofona dokun")
                 }
             }
-            else -> {
-                govde.addView(c.yazi("“$aramaMetni” için ${sonuc.size} sonuç", 17f, 700), llp(WC, WC, alt = o.px(12)))
-                if (sonuc.isEmpty()) govde.addView(bosMesaj("Sonuç yok. Başka bir kelime dene."))
-                else govde.addView(videoIzgarasi(sonuc, false, { i -> videoAc(sonuc, i) }))
-            }
         }
-        return kaydirilanSayfa(ust, govde) {
-            if (k.genelMi) dahaFazla(aramaDevam, { aramaYukleniyor }, { aramaYukleniyor = it }) { s ->
-                aramaSonuc = ((aramaSonuc ?: emptyList()) + s.videolar).distinctBy { it.id }; aramaDevam = s.devam
-            }
+        aramaYazisiniYenile(k)
+        satir.addView(kutu, llp(0, o.px(76), 1f))
+        satir.addView(IkonDugme(c, R.drawable.ic_mikrofon, "Söyle", c.aracYuzeyi(AracRenk.VURGU), dikey = false, boy = 23f,
+            renk = AracRenk.VURGU_YAZI, ikonDp = 34).apply { tikla { sesliAra() } }, llp(o.px(148), o.px(76), sol = o.px(12)))
+        ust.addView(satir)
+
+        if (klavyeAcik && gidiyor == false) {
+            // Harf yazılırken yalnız kutudaki yazı değişir, sayfa baştan çizilmez
+            ust.addView(Klavye(c) { t ->
+                when (t) {
+                    "Sil" -> aramaMetni = aramaMetni.dropLast(1)
+                    "Ara" -> { klavyeAcik = false; aramaYap(aramaMetni); return@Klavye }
+                    else -> if (aramaMetni.length < 60) aramaMetni += t
+                }
+                aramaYazisiniYenile(k)
+            }, llp(MP, WC, ust = o.px(8)))
+            return kaydirilanSayfa(ust, View(c))
         }
+        val sonuc = aramaSonuc
+        if (aramaYukleniyor && sonuc.isNullOrEmpty()) return kaydirilanSayfa(ust, bosMesaj("Aranıyor…"))
+        if (sonuc != null) {
+            ust.addView(c.yazi("“$aramaMetni” için ${sonuc.size} sonuç", 22f, 600, AracRenk.IKINCIL), llp(WC, WC, ust = o.px(14)))
+            return videoSayfasi(ust, sonuc, { v -> videoAc(sonuc, sonuc.indexOf(v)) }, "Sonuç yok. Başka bir kelime dene.", bitince = {
+                if (k.genelMi) dahaFazla(aramaDevam, { aramaYukleniyor }, { aramaYukleniyor = it }) { s ->
+                    aramaSonuc = ((aramaSonuc ?: emptyList()) + s.videolar).distinctBy { it.id }; aramaDevam = s.devam
+                }
+            })
+        }
+        val govde = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val son = Depo.sonAramalar(k)
+        if (son.isNotEmpty()) {
+            govde.addView(c.yazi("Son aramalar", 22f, 600, AracRenk.IKINCIL), llp(WC, WC, ust = o.px(8), alt = o.px(12)))
+            govde.addView(kutuIzgarasi(son.map { s ->
+                Dugme(c, s, c.aracYuzeyi(), 22f, AracRenk.YAZI, 600).apply {
+                    setPadding(o.px(16), 0, o.px(16), 0); tikla { aramaMetni = s; aramaYap(s) } }
+            }, 72), llp(MP, WC))
+        }
+        return kaydirilanSayfa(ust, govde)
+    }
+
+    /** Android Auto'nun arama ekranından dönüş: [k] kişisinin Ara sayfası, [q] varsa sonucuyla. */
+    fun aramaAc(k: Kisi, q: String?) {
+        if (kisi != k) kisiSec(k)
+        mod = Mod.ANA; sekme = Sekme.ARA
+        if (q.isNullOrBlank()) ciz() else aramaYap(q)
     }
 
     private fun aramaYap(q: String) {
@@ -779,7 +960,7 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
                 aramaYukleniyor = false
                 r.onSuccess { aramaSonuc = it.videolar; aramaDevam = it.devam }
                     .onFailure { aramaSonuc = emptyList(); bildir("Arama yapılamadı. İnternet bağlantısını kontrol et") }
-                if (mod == Mod.ANA && sekme == Sekme.ARA) ciz()
+                if (sekme == Sekme.ARA) cizIste(BEKLENEN_MS)
             }
         } else aramaSonuc = Depo.araYerel(k, sorgu)
         ciz()
@@ -791,6 +972,8 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         dinliyor = true; ciz()
         s.dinle(
             durum = { m -> bildir(m) },
+            // Söylenen sözler konuşurken kutuda görünür
+            ara = { m -> if (dinliyor) aramaYazisi?.apply { text = m; setTextColor(AracRenk.YAZI) } },
             sonuc = { metin ->
                 dinliyor = false
                 if (metin.isNullOrBlank()) { ciz() } else { aramaMetni = metin; aramaYap(metin) }
@@ -802,138 +985,142 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     private fun miniOynatici(): View {
         val c = context
         val v = Oynatma.simdiki!!
+        val buyut = { mod = Mod.OYNATICI; if (Oynatma.yuklenmedi) Oynatma.oynatDuraklat(); ciz() }
         val kutu = FrameLayout(c).apply {
-            background = Tema.duz(Color.argb(245, 30, 34, 38), 14f, o.d)
+            background = c.aracYuzeyi()
+            yuvarla(14f)
             elevation = o.px(12).toFloat()
-            tikla { mod = Mod.OYNATICI; if (Oynatma.yuklenmedi) Oynatma.oynatDuraklat(); ciz() }
+            tikla(buyut)
         }
-        val satir = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(o.px(8), o.px(6), o.px(8), o.px(8))
-        }
-        // Küçük resim: video oynuyorsa üstüne WebView gelir; hazırlanmış ama başlamamışsa resim görünür
-        val resim = FrameLayout(c).apply { background = Tema.metal(Tema.renkFor(v.kanal), 10f, o.d, false); yuvarla(10f) }
-        val iv = android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
-        resim.addView(iv, flp(MP, MP)); com.ytkids.liste.ui.Gorsel.yukle(iv, v.kucukResim)
-        satir.addView(resim, llp(o.px(100), o.px(56), sag = o.px(14)))
-        if (!Oynatma.yuklenmedi) { videoHedefi = resim; hedefKose = 10f }
-        val yazilar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        yazilar.addView(c.yazi(v.baslik, 15f, 700))
-        yazilar.addView(c.yazi(if (Oynatma.yuklenmedi) "Kaldığın yerden devam · Oynat'a dokun" else
-            "Küçük oynatıcı · dokun, büyüsün", 12f, 500, Tema.IKINCIL), llp(WC, WC, ust = o.px(3)))
-        satir.addView(yazilar, llp(0, WC, 1f))
-        val oynat = IkonDugme(c, R.drawable.ic_duraklat, "", Tema.gri(12f, o.d), dikey = false, ikonDp = 24).apply {
-            tikla { Oynatma.oynatDuraklat() }
-        }
-        oynatDugmeleri += { oynuyor -> oynat.ayarla(if (oynuyor) R.drawable.ic_duraklat else R.drawable.ic_oynat, "") }
-        satir.addView(oynat, llp(o.px(56), o.px(48), sol = o.px(8)))
-        satir.addView(IkonDugme(c, R.drawable.ic_sonraki, "", Tema.gri(12f, o.d), dikey = false, ikonDp = 24).apply {
-            tikla { Oynatma.sonraki() } }, llp(o.px(56), o.px(48), sol = o.px(8)))
-        satir.addView(IkonDugme(c, R.drawable.ic_kapat, "", Tema.gri(12f, o.d), dikey = false, ikonDp = 22).apply {
-            tikla { Oynatma.kapat() } }, llp(o.px(56), o.px(48), sol = o.px(8)))
+        val satir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Video oynuyorsa resmin üstüne WebView gelir; hazırlanmış ama başlamamışsa resim görünür
+        val resim = c.aracResmi(v.kucukResim, 0f)
+        satir.addView(resim, llp(o.px(156), o.px(88), sag = o.px(16)))
+        if (!Oynatma.yuklenmedi) { videoHedefi = resim; hedefKose = 0f }
+        satir.addView(c.yazi(v.baslik, 22f, 600, AracRenk.YAZI, satir = 2), llp(0, WC, 1f, sag = o.px(8)))
+        fun dugme(ikon: Int, ad: String, enDp: Int, is_: () -> Unit) = c.yanDugme(ikon, ad, AracRenk.SECILI, 21f, 30, is_).also {
+            satir.addView(it, llp(o.px(enDp), o.px(72), sag = o.px(8))) }
+        val oynat = dugme(R.drawable.ic_a_duraklat, "Duraklat", 134) { Oynatma.oynatDuraklat() }
+        oynatDugmeleri += { oy -> oynat.ayarla(if (oy) R.drawable.ic_a_duraklat else R.drawable.ic_a_oynat, if (oy) "Duraklat" else "Oynat") }
+        dugme(R.drawable.ic_a_sonraki, "Sonraki", 126) { Oynatma.sonraki() }
+        dugme(R.drawable.ic_a_kapat, "Kapat", 112) { kapat() }
         kutu.addView(satir, flp(MP, MP))
-        val cubuk = Cubuk(c, Color.TRANSPARENT)
-        ilerlemeler += cubuk
-        kutu.addView(cubuk, flp(MP, o.px(3), Gravity.BOTTOM, sol = o.px(8), sag = o.px(8), alt = o.px(2)))
+        kutu.addView(Cubuk(c, 0, AracRenk.VURGU).also { ilerlemeler += it }, flp(MP, o.px(4), Gravity.BOTTOM))
         // küçük oynatıcıdaki videoya dokununca da büyür
-        videoUstu.addView(View(c).apply { tikla { mod = Mod.OYNATICI; ciz() } }, flp(MP, MP))
+        videoUstu.addView(View(c).apply { tikla(buyut) }, flp(MP, MP))
         return kutu
     }
 
-    // ---------- 5. Oynatıcı ----------
+    /** Video kapanır; kişilerde ana sayfanın ilk kartında "Devam et" olarak bekler. */
+    private fun kapat() {
+        Oynatma.kapat()
+        kisi?.takeIf { !it.genelMi }?.let { Oynatma.hazirla(it, Depo.anaSayfa(it), Depo.sonVideo(it)) }
+        ciz()
+    }
+
+    // ---------- Oynatıcı ----------
 
     private fun oynaticiEkrani(): View {
         val c = context
-        val v = Oynatma.simdiki ?: return anaKabuk().also { mod = Mod.ANA }
-        val k = kisi
-        val kok = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-
-        val sol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, o.px(10), 0, 0) }
-        sol.addView(IkonDugme(c, R.drawable.ic_geri, "", Tema.gri(12f, o.d), false, ikonDp = 22).apply { tikla { kucult() } },
-            llp(o.px(44), o.px(44), alt = o.px(10)))
-        sol.addView(IkonDugme(c, R.drawable.ic_ev, "", Tema.gri(12f, o.d), false, ikonDp = 20).apply {
-            tikla { sekme = Sekme.ANASAYFA; kucult() } }, llp(o.px(44), o.px(44)))
-        kok.addView(sol, llp(o.px(56), MP, sol = o.px(8)))
-
-        val orta = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(o.px(10), o.px(10), o.px(10), o.px(10)) }
-        val videoAlani = OranliKutu(c)
-        val alanKabi = FrameLayout(c)
-        alanKabi.addView(videoAlani, flp(WC, WC, Gravity.CENTER))
-        orta.addView(alanKabi, llp(MP, 0, 1f))
-        videoHedefi = videoAlani; hedefKose = 18f
-        val cubuk = Cubuk(c, Color.argb(60, 255, 255, 255)).also { ilerlemeler += it }
-        orta.addView(cubuk, llp(MP, o.px(5), ust = o.px(6)))
-        val dugmeler = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-        dugmeler.addView(IkonDugme(c, R.drawable.ic_onceki, "Önceki", Tema.gri(14f, o.d), false, 16f).apply { tikla { Oynatma.onceki() } },
-            llp(0, o.px(54), 1f))
-        val oynat = IkonDugme(c, R.drawable.ic_duraklat, "Duraklat", Tema.metal(Renk.TURUNCU, 14f, o.d), false, 16f).apply {
-            tikla { Oynatma.oynatDuraklat() } }
-        oynatDugmeleri += { oy -> oynat.ayarla(if (oy) R.drawable.ic_duraklat else R.drawable.ic_oynat, if (oy) "Duraklat" else "Oynat") }
-        dugmeler.addView(oynat, llp(0, o.px(54), 1f, sol = o.px(12), sag = o.px(12)))
-        dugmeler.addView(IkonDugme(c, R.drawable.ic_sonraki, "Sonraki", Tema.gri(14f, o.d), false, 16f).apply { tikla { Oynatma.sonraki() } },
-            llp(0, o.px(54), 1f))
-        orta.addView(dugmeler, llp(MP, o.px(58), ust = o.px(10)))
-        kok.addView(orta, llp(0, MP, 1f))
-
-        // Sağ: SIRADAKİLER (en fazla 7)
-        val sag = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(o.px(6), o.px(12), o.px(12), o.px(8)) }
-        sag.addView(c.yazi("SIRADAKİLER", 11f, 700, Tema.BOLUM_BASLIGI).apply { letterSpacing = .1f }, llp(WC, WC, alt = o.px(8)))
-        val siradakiler = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        Oynatma.sonrakiler.take(7).forEach { s ->
-            val oge = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; tikla { Oynatma.siradaki(s) } }
-            val ust = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-            val res = FrameLayout(c).apply { background = Tema.metal(Tema.renkFor(s.kanal), 8f, o.d, false); yuvarla(8f) }
-            val iv = android.widget.ImageView(c).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
-            res.addView(iv, flp(MP, MP)); com.ytkids.liste.ui.Gorsel.yukle(iv, s.kucukResim)
-            ust.addView(res, llp(o.px(96), o.px(54)))
-            ust.addView(c.yazi(sureYazi(s.sureSn), 11f, 600, Tema.IKINCIL), llp(WC, WC, sol = o.px(6), ust = o.px(8)))
-            oge.addView(ust)
-            oge.addView(c.yazi(s.baslik, 12f, 700), llp(MP, WC, ust = o.px(4)))
-            siradakiler.addView(oge, llp(MP, WC, alt = o.px(10)))
+        val v = Oynatma.simdiki ?: run { mod = Mod.ANA; return anaKabuk() }
+        val kok = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(o.px(20), o.px(16), o.px(20), 0)
         }
-        sag.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(siradakiler) }, llp(MP, 0, 1f))
-        kok.addView(sag, llp(o.px(200), MP))
 
-        // Video üstündeki düğmeler
-        val ust = videoUstu
-        val ustSatir = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ustSatir.addView(hap(R.drawable.ic_asagi, "Aşağı kaydır, küçülsün") { kucult() }, llp(WC, o.px(42)))
-        ustSatir.addView(View(c), llp(0, 1, 1f))
-        ustSatir.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, o.px(42), sag = o.px(8)))
-        if (k?.genelMi == true) ustSatir.addView(Dugme(c, "+ Ekle", Tema.metal(Renk.SARI, 20f, o.d), 13f, Tema.SARI_YAZI).apply {
-            setPadding(o.px(16), 0, o.px(16), 0); tikla { pencereAc(c.eklePaneli(v, null, ::pencereKapat, ::bildir)) }
-        }, llp(WC, o.px(42), sag = o.px(8)))
-        ustSatir.addView(hap(R.drawable.ic_genis, "Geniş ekran") { mod = Mod.GENIS; ciz() }, llp(WC, o.px(42)))
-        val katman = FrameLayout(c)
-        katman.addView(View(c).apply { tikla { ustuGorunur(true) } }, flp(MP, MP))
-        val gizlenenler = FrameLayout(c)
-        gizlenenler.addView(ustSatir, flp(MP, WC, Gravity.TOP, sol = o.px(14), ust = o.px(14), sag = o.px(14)))
-        val orta2 = IkonDugme(c, R.drawable.ic_duraklat, "", Tema.duz(Color.argb(200, 50, 55, 60), 40f, o.d), false, ikonDp = 40).apply {
-            tikla { Oynatma.oynatDuraklat(); ustuGorunur(true) } }
-        oynatDugmeleri += { oy -> orta2.ayarla(if (oy) R.drawable.ic_duraklat else R.drawable.ic_oynat, "") }
-        gizlenenler.addView(orta2, flp(o.px(80), o.px(80), Gravity.CENTER))
-        val alt = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        // Sol: video, ilerleme, düğmeler. Video, altına en az 88 dp düğme sığacak en büyük boyda.
+        val alanDp = yukseklikDp - 32
+        val videoEnDp = minOf((alanDp - 44 - 88) * 16 / 9, genislikDp * .6f)
+        val videoBoyDp = videoEnDp * 9 / 16
+        val sol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val videoAlani = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
+        sol.addView(videoAlani, llp(MP, o.px(videoBoyDp)))
+        videoHedefi = videoAlani; hedefKose = 14f
+        sol.addView(zamanSatiri(20f, 8), llp(MP, o.px(44)))
+        val dugmeler = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        oynatmaDugmeleri(20f, 34).forEachIndexed { i, d -> dugmeler.addView(d, llp(0, MP, 1f, sol = if (i == 0) 0 else o.px(12))) }
+        sol.addView(dugmeler, llp(MP, o.px(minOf(112f, alanDp - 44 - videoBoyDp))))
+        kok.addView(sol, llp(o.px(videoEnDp), MP))
+
+        // Sağ: tam ekran, hız, küçült; başlık; sıradaki videolar
+        val sag = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val ust = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        ust.addView(c.yanDugme(R.drawable.ic_a_tam, "Tam ekran", AracRenk.SECILI) { mod = Mod.GENIS; ciz() }, llp(0, MP, 1.35f))
+        ust.addView(hizDugmesi(), llp(0, MP, 1f, sol = o.px(12)))
+        ust.addView(c.yanDugme(R.drawable.ic_a_asagi, "Küçült") { kucult() }, llp(0, MP, 1.05f, sol = o.px(12)))
+        sag.addView(ust, llp(MP, o.px(80)))
+        val ad = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val adlar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        adlar.addView(c.yazi(v.baslik, 20f, 700).apply { setShadowLayer(6f, 0f, 1f, Color.BLACK) })
-        adlar.addView(c.yazi(listOf(v.kanal, v.kategori.takeIf { it.isNotEmpty() }?.let { Depo.kategoriAdi(it) })
-            .filter { !it.isNullOrBlank() }.joinToString(" · "), 13f, 500).apply { setShadowLayer(6f, 0f, 1f, Color.BLACK) },
-            llp(WC, WC, ust = o.px(3)))
-        alt.addView(adlar, llp(0, WC, 1f))
-        val zaman = c.yazi("", 12f, 700).apply {
-            background = Tema.duz(Color.argb(170, 10, 30, 30), 16f, o.d); setPadding(o.px(14), o.px(8), o.px(14), o.px(8)) }
-        zamanYazilari += zaman
-        alt.addView(zaman)
-        gizlenenler.addView(alt, flp(MP, WC, Gravity.BOTTOM, sol = o.px(20), sag = o.px(14), alt = o.px(14)))
-        katman.addView(gizlenenler, flp(MP, MP))
-        ust.addView(katman, flp(MP, MP))
-        gizlenenKatman = gizlenenler
-        ustuGorunur(true)
+        adlar.addView(c.yazi(v.baslik, 25f, 600, AracRenk.YAZI, satir = 3).apply { setLineSpacing(0f, 1.04f) })
+        adlar.addView(c.yazi(v.kanal, 20f, 500, AracRenk.IKINCIL), llp(WC, WC, ust = o.px(4)))
+        ad.addView(adlar, llp(0, WC, 1f))
+        if (kisi?.genelMi == true) ad.addView(c.yanDugme(R.drawable.ic_a_ekle, "Ekle") {
+            pencereAc(c.eklePaneli(v, null, ::pencereKapat, ::bildir)) }, llp(o.px(112), o.px(68), sol = o.px(12)))
+        sag.addView(ad, llp(MP, WC, ust = o.px(16)))
+
+        val siradakiler = Oynatma.sonrakiler.take(20)
+        if (siradakiler.isNotEmpty()) {
+            sag.addView(c.yazi("Sıradaki videolar", 22f, 600, AracRenk.IKINCIL), llp(WC, WC, ust = o.px(16), alt = o.px(10)))
+            val liste = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+            siradakiler.forEach { s ->
+                val oge = LinearLayout(c).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = c.aracYuzeyi(); minimumHeight = o.px(100)
+                    setPadding(o.px(12), o.px(10), o.px(12), o.px(10))
+                    tikla { Oynatma.siradaki(s) }
+                }
+                oge.addView(c.aracResmi(s.kucukResim, 8f), llp(o.px(136), o.px(76), sag = o.px(14)))
+                oge.addView(c.yazi(s.baslik, 22f, 600, AracRenk.YAZI, satir = 3), llp(0, WC, 1f))
+                liste.addView(oge, llp(MP, WC, alt = o.px(12)))
+            }
+            val sv = ScrollView(c).apply {
+                isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER
+                addView(liste)
+            }
+            siraListesi = sv
+            sag.addView(sv, llp(MP, 0, 1f))
+        }
+        kok.addView(sag, llp(0, MP, 1f, sol = o.px(20)))
+
+        // Videonun kendisine dokunmak da tam ekran yapar
+        videoUstu.addView(View(c).apply { tikla { mod = Mod.GENIS; ciz() } }, flp(MP, MP))
         return kok
     }
 
+    /** Önceki, 10 sn geri, Oynat/Duraklat, 10 sn ileri, Sonraki. */
+    private fun oynatmaDugmeleri(boy: Float, ikonDp: Int, koseDp: Float = 14f, sonra: () -> Unit = {}): List<IkonDugme> {
+        val c = context
+        fun d(ikon: Int, ad: String, is_: () -> Unit) = c.dikDugme(ikon, ad, boy = boy, ikonDp = ikonDp, koseDp = koseDp) { is_(); sonra() }
+        val oynat = c.dikDugme(R.drawable.ic_a_duraklat, "Duraklat", ana = true, boy = boy + 2, ikonDp = ikonDp + 6, koseDp = koseDp) {
+            Oynatma.oynatDuraklat(); sonra() }
+        oynatDugmeleri += { oy -> oynat.ayarla(if (oy) R.drawable.ic_a_duraklat else R.drawable.ic_a_oynat, if (oy) "Duraklat" else "Oynat") }
+        val geri = d(R.drawable.ic_a_geri10, "10 sn geri") { Oynatma.sar(-10) }
+        val ileri = d(R.drawable.ic_a_ileri10, "10 sn ileri") { Oynatma.sar(10) }
+        tekrarDugmeleri += geri; tekrarDugmeleri += ileri
+        return listOf(d(R.drawable.ic_a_onceki, "Önceki") { Oynatma.onceki() }, geri, oynat, ileri,
+            d(R.drawable.ic_a_sonraki, "Sonraki") { Oynatma.sonraki() })
+    }
+
+    private fun hizDugmesi(): IkonDugme =
+        context.yanDugme(R.drawable.ic_a_hiz, "Hız ${hizYazi(Oynatma.hiz)}") { pencereAc(context.hizPaneli(::pencereKapat)) }
+            .also { hizDugmeleri += it }
+
+    /** Geçen süre, ilerleme çizgisi, toplam süre. */
+    private fun zamanSatiri(boy: Float, cizgiDp: Int): View {
+        val c = context
+        return LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(c.yazi("0:00", boy, 600, AracRenk.YAZI).also { it.tag = "konum"; zamanYazilari += it })
+            addView(Cubuk(c, AracRenk.IZ, AracRenk.VURGU).also { ilerlemeler += it }, llp(0, o.px(cizgiDp), 1f, sol = o.px(14), sag = o.px(14)))
+            addView(c.yazi("", boy, 600, AracRenk.YAZI).also { it.tag = "sure"; zamanYazilari += it })
+        }
+    }
+
+    // ---------- Tam ekran ----------
+
     private var gizlenenKatman: View? = null
 
-    /** Video üstündeki düğmeleri gösterir; video oynuyorsa 3 saniye sonra gizler. */
+    /** Tam ekrandaki düğmeleri gösterir; 3 saniye dokunulmazsa gizler. */
     private fun ustuGorunur(g: Boolean) {
         val v = gizlenenKatman ?: return
         v.animate().cancel()
@@ -942,56 +1129,36 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
         if (g) postDelayed(ustuGizle, 3000)
     }
 
-    private fun hap(res: Int, metin: String, is_: () -> Unit): View =
-        IkonDugme(context, res, metin, Tema.duz(Color.argb(150, 20, 40, 40), 21f, o.d), false, 13f, ikonDp = 16).apply {
-            setPadding(o.px(16), 0, o.px(16), 0)
-            tikla(is_)
-            layoutParams = llp(WC, o.px(42))
-        }
-
-    // ---------- 6. Geniş ekran ----------
+    private fun gecis(yon: GradientDrawable.Orientation) =
+        GradientDrawable(yon, intArrayOf(Color.BLACK, Color.argb(217, 0, 0, 0), Color.TRANSPARENT))
 
     private fun genisEkran(): View {
         val c = context
-        val v = Oynatma.simdiki ?: return anaKabuk().also { mod = Mod.ANA }
+        val v = Oynatma.simdiki ?: run { mod = Mod.ANA; return anaKabuk() }
         val kok = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
         videoHedefi = kok; hedefKose = 0f
         val katman = FrameLayout(c)
         katman.addView(View(c).apply { tikla { ustuGorunur(gizlenenKatman?.visibility != VISIBLE || gizlenenKatman?.alpha == 0f) } }, flp(MP, MP))
-        val gizlenenler = FrameLayout(c)
-        val ustBar = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(200, 0, 0, 0), Color.TRANSPARENT))
-            setPadding(o.px(28), o.px(18), o.px(24), o.px(30))
-        }
+        val gizlenenler = FrameLayout(c).apply { setBackgroundColor(Color.argb(92, 0, 0, 0)) }
+        gizlenenler.addView(View(c).apply { background = gecis(GradientDrawable.Orientation.TOP_BOTTOM) }, flp(MP, o.px(170), Gravity.TOP))
+        gizlenenler.addView(View(c).apply { background = gecis(GradientDrawable.Orientation.BOTTOM_TOP) }, flp(MP, o.px(150), Gravity.BOTTOM))
+
+        // Sağ üst köşe boş: Android Auto kendi geri düğmesini oraya koyabilir
+        val ust = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        ust.addView(c.yanDugme(R.drawable.ic_a_tam_kapat, "Küçült", boy = 22f) { mod = Mod.OYNATICI; ciz() }, llp(o.px(146), o.px(76)))
+        ust.addView(hizDugmesi(), llp(o.px(140), o.px(76), sol = o.px(12), sag = o.px(28)))
         val adlar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        adlar.addView(c.yazi(v.baslik, 22f, 700))
-        adlar.addView(c.yazi(listOf(v.kanal, v.kategori.takeIf { it.isNotEmpty() }?.let { Depo.kategoriAdi(it) })
-            .filter { !it.isNullOrBlank() }.joinToString(" · "), 13f, 500), llp(WC, WC, ust = o.px(3)))
-        ustBar.addView(adlar, llp(0, WC, 1f))
-        ustBar.addView(hap(R.drawable.ic_hiz, hizYazi(Oynatma.hiz)) { pencereAc(c.hizPaneli(::pencereKapat)) }, llp(WC, o.px(42), sag = o.px(10)))
-        ustBar.addView(hap(R.drawable.ic_kucult, "Küçült") { mod = Mod.OYNATICI; ciz() }, llp(WC, o.px(42)))
-        gizlenenler.addView(ustBar, flp(MP, WC, Gravity.TOP))
+        adlar.addView(c.yazi(v.baslik, 26f, 600, AracRenk.YAZI, satir = 2))
+        adlar.addView(c.yazi(v.kanal, 20f, 500, AracRenk.IKINCIL), llp(WC, WC, ust = o.px(2)))
+        ust.addView(adlar, llp(0, WC, 1f))
+        gizlenenler.addView(ust, flp(MP, WC, Gravity.TOP, sol = o.px(20), ust = o.px(16), sag = o.px(140)))
+
         val orta = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val yuvarlak = { r: Int, cap: Int, ik: Int, is_: () -> Unit ->
-            IkonDugme(c, r, "", Tema.duz(Color.argb(200, 60, 66, 72), cap / 2f, o.d), false, ikonDp = ik).apply { tikla(is_) }
+        oynatmaDugmeleri(21f, 44, 20f) { ustuGorunur(true) }.forEachIndexed { i, d ->
+            orta.addView(d, llp(o.px(if (i == 2) 160 else 130), o.px(if (i == 2) 144 else 118), sol = if (i == 0) 0 else o.px(40)))
         }
-        orta.addView(yuvarlak(R.drawable.ic_onceki, 72, 32) { Oynatma.onceki(); ustuGorunur(true) }, llp(o.px(72), o.px(72)))
-        val oy = yuvarlak(R.drawable.ic_duraklat, 104, 48) { Oynatma.oynatDuraklat(); ustuGorunur(true) }
-        oynatDugmeleri += { o2 -> oy.ayarla(if (o2) R.drawable.ic_duraklat else R.drawable.ic_oynat, "") }
-        orta.addView(oy, llp(o.px(104), o.px(104), sol = o.px(56), sag = o.px(56)))
-        orta.addView(yuvarlak(R.drawable.ic_sonraki, 72, 32) { Oynatma.sonraki(); ustuGorunur(true) }, llp(o.px(72), o.px(72)))
-        gizlenenler.addView(orta, flp(WC, WC, Gravity.CENTER))
-        val alt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(o.px(28), 0, o.px(28), o.px(16)) }
-        val cubuk = Cubuk(c, Color.argb(110, 255, 255, 255)).also { ilerlemeler += it }
-        alt.addView(cubuk, llp(MP, o.px(6)))
-        val zamanlar = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-        val k1 = c.yazi("", 13f, 700).apply { tag = "konum" }; val k2 = c.yazi("", 13f, 700).apply { tag = "sure" }
-        zamanYazilari += k1; zamanYazilari += k2
-        zamanlar.addView(k1, llp(0, WC, 1f)); zamanlar.addView(k2)
-        alt.addView(zamanlar, llp(MP, WC, ust = o.px(8)))
-        gizlenenler.addView(alt, flp(MP, WC, Gravity.BOTTOM))
+        gizlenenler.addView(orta, flp(WC, WC, Gravity.CENTER, ust = o.px(16)))
+        gizlenenler.addView(zamanSatiri(23f, 9), flp(MP, WC, Gravity.BOTTOM, sol = o.px(140), sag = o.px(140), alt = o.px(24)))
         katman.addView(gizlenenler, flp(MP, MP))
         videoUstu.addView(katman, flp(MP, MP))
         gizlenenKatman = gizlenenler
@@ -1000,9 +1167,15 @@ class AracArayuz(ctx: Context, private val sesli: SesliArama?) : FrameLayout(ctx
     }
 
     companion object {
-        private const val SAYFA_KART = 40
-        /** Genel'de bölümler YouTube araması olarak çalışır. */
-        val GENEL_BOLUMLERI = listOf("Bilim", "Tarih", "Müzik", "Spor", "Belgesel", "Çocuk")
+        private const val TAG = "AracArayuz"
+        private const val MENU_DP = 128
+        private const val SUTUN = 3
+        private const val SAYFA_KART = 30
+        /** Arkadan gelen değişiklikler son dokunmadan bu kadar sonra çizilir. */
+        private const val SAKIN_MS = 1500L
+        /** Kullanıcının beklediği sonuçlar (arama, kanal, bölüm) için kısa bekleme. */
+        private const val BEKLENEN_MS = 200L
+        /** Genel'de bölümler YouTube araması olarak çalışır; ilk dördü ana sayfanın üstünde durur. */
+        val GENEL_BOLUMLERI = listOf("Bilim", "Müzik", "Spor", "Çocuk", "Tarih", "Belgesel")
     }
 }
-

@@ -44,6 +44,8 @@ data class VideoOge(
     val genelden: Boolean = false,   // Genel'den eklendiyse "Genel'den eklendi" etiketi
 ) {
     val kucukResim get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+    /** Büyük kartlar için: 4:3 gelir, 16:9 alana ortalanınca üst ve alt siyah şeritleri kesilir. */
+    val buyukResim get() = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 
     fun json() = JSONObject().apply {
         put("id", id); put("baslik", baslik); put("kanal", kanal); put("kanalUrl", kanalUrl)
@@ -102,6 +104,13 @@ fun sureYazi(sn: Int): String {
     if (sn <= 0) return ""
     val s = sn % 60; val d = (sn / 60) % 60; val sa = sn / 3600
     return if (sa > 0) "%d:%02d:%02d".format(sa, d, s) else "%d:%02d".format(d, s)
+}
+
+/** 40 -> "1 dk", 1020 -> "17 dk", 3900 -> "1 sa 5 dk"; bilinmiyorsa boş. */
+fun dakikaYazi(sn: Int): String {
+    if (sn <= 0) return ""
+    val dk = maxOf(1, (sn + 30) / 60)
+    return when { dk < 60 -> "$dk dk"; dk % 60 == 0 -> "${dk / 60} sa"; else -> "${dk / 60} sa ${dk % 60} dk" }
 }
 
 fun JSONArray.nesneler(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

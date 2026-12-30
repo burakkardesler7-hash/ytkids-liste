@@ -28,6 +28,23 @@ class KurallarTest {
         assertEquals(PinKilidi.Sonuc.Dogru, k.dene("1234"))
     }
 
+    @Test fun eksikPinHakDusurmez() {
+        val k = PinKilidi(Bellek())
+        k.belirle("1234")
+        assertEquals(PinKilidi.Sonuc.Yanlis(2), k.dene("0000"))
+        assertEquals(PinKilidi.Sonuc.Yanlis(2), k.dene(""))
+        assertEquals(PinKilidi.Sonuc.Yanlis(2), k.dene("123"))
+        assertEquals(PinKilidi.Sonuc.Yanlis(1), k.dene("0000"))
+    }
+
+    @Test fun dakika() {
+        assertEquals("", dakikaYazi(0))
+        assertEquals("1 dk", dakikaYazi(20))
+        assertEquals("17 dk", dakikaYazi(1020))
+        assertEquals("1 sa", dakikaYazi(3600))
+        assertEquals("1 sa 5 dk", dakikaYazi(3900))
+    }
+
     @Test fun pinDuzMetinSaklanmaz() {
         val b = Bellek()
         PinKilidi(b).belirle("4321")
@@ -56,5 +73,12 @@ class KurallarTest {
         assertEquals("BK", basHarfler("Bilim Kutusu"))
         assertEquals("12:04", sureYazi(724))
         assertEquals("1:02:05", sureYazi(3725))
+    }
+
+    @Test fun sesliAramaSozu() {
+        assertEquals("masal", duyulanMetin(" masal ", "masa"))
+        assertEquals("uzay belgeseli", duyulanMetin("", "uzay belgeseli"))
+        assertEquals("uzay", duyulanMetin(null, "uzay"))
+        assertEquals(null, duyulanMetin("", " "))
     }
 }
