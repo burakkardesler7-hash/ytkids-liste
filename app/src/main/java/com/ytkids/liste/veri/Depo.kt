@@ -78,6 +78,7 @@ object Depo {
         jsonOku("konumlar.json")?.let { o ->
             o.keys().forEach { id -> val a = o.getJSONArray(id); konumlar[id] = a.getDouble(0) to a.getDouble(1) }
         }
+        gecmisOku()
         listeyiYukle()
     }
 
@@ -209,10 +210,6 @@ object Depo {
         return hepsi(kisi).filter { v -> q.split(' ').all { p -> sadelestir(v.baslik + " " + v.kanal).contains(p) } }
     }
 
-    private fun sadelestir(s: String) = s.lowercase(java.util.Locale.forLanguageTag("tr"))
-        .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u').replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
-        .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim()
-
     // ================= Ekleme / silme =================
 
     fun videoEkle(kisiler: Collection<Kisi>, video: VideoOge, genelden: Boolean) {
@@ -326,6 +323,30 @@ object Depo {
     fun sonVideo(kisi: Kisi): String? = prefs.getString("son_video_${kisi.id}", null)
     fun sonVideoYaz(kisi: Kisi, id: String) = prefs.edit().putString("son_video_${kisi.id}", id).apply()
 
+    // ================= İzleme geçmişi (Genel'in önerileri için) =================
+
+    private const val GECMIS_BOYU = 100
+
+    /** Burak'ta ve Genel'de izlenenler, en yeni başta. Öykü ve Zuhal'in izledikleri buraya yazılmaz. */
+    var gecmis: List<VideoOge> = emptyList(); private set
+
+    fun izlendi(kisi: Kisi, v: VideoOge) {
+        if (kisi !in Oneri.ILGI_KISILERI) return
+        gecmis = (listOf(v) + gecmis.filter { it.id != v.id }).take(GECMIS_BOYU)
+        arkadaYaz("gecmis.json", JSONObject().put("videolar", JSONArray(gecmis.map { it.json() })).toString())
+    }
+
+    private fun gecmisOku() {
+        gecmis = jsonOku("gecmis.json")?.optJSONArray("videolar")?.nesneler()?.map { VideoOge.json(it) }
+            // Bu sürümden önce Burak'ın kanallarında izlenenler de sayılsın
+            ?: ilgiKanallari().flatMap { kanalVideolari(it.url) }.filter { (konum(it.id) ?: 0.0) >= Oneri.ILGI_SN }.take(GECMIS_BOYU)
+    }
+
+    /** Genel'in önerilerine karışan kanallar: Burak'ın ve listede Genel'e yazılanlar (çocuk kanalları hariç). */
+    fun ilgiKanallari(): List<KanalOge> =
+        ((kutuphaneler[Kisi.BURAK]?.kanallar ?: emptyList<KanalOge>()) +
+            githubKanallar.filter { (_, k) -> k.any { it in Oneri.ILGI_KISILERI } }.map { it.first }).distinctBy { it.url }
+
     // ================= Küçük ayarlar =================
 
     var sonKisi: Kisi?
@@ -348,10 +369,10 @@ object Depo {
 
     private fun dosya(ad: String) = File(app.filesDir, ad)
 
-    private fun jsonOku(ad: String): JSONObject? =
+    internal fun jsonOku(ad: String): JSONObject? =
         runCatching { dosya(ad).takeIf { it.exists() }?.readText()?.let { JSONObject(it) } }.getOrNull()
 
-    private fun arkadaYaz(ad: String, metin: String) = arka.execute {
+    internal fun arkadaYaz(ad: String, metin: String) = arka.execute {
         runCatching {
             val gecici = dosya("$ad.yeni")
             gecici.writeText(metin)

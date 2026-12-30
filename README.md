@@ -17,6 +17,9 @@ Güncellemelerin eskisinin üstüne kurulabilmesi için depo ayarlarında iki Gi
 ## Kullanım
 - **Video ekle** (telefonda, PIN'li): YouTube video, kanal ya da oynatma listesi linki yapıştırılır ya da YouTube'da
   Paylaş › Yol Videoları seçilir. Kime eklensin (birden fazla kişi) ve kategori seçilir. Kanal eklenirse yeni videoları kendiliğinden gelir.
+- **Genel · Tümü** ilgi alanına göre dolar: her girişte farklı videolar gelir, Burak'ta ve Genel'de izlenenlere benzeyenler
+  çoğunluktadır, Burak'ın kanallarının yenileri araya karışır. Öykü ve Zuhal'in izledikleri buna katılmaz, bu öneriler de onların
+  bölümlerine girmez. İnternet yokken kayıtlı öneriler listelenir (oynatmak için internet gerekir).
 - **Genel'den ekleme** (arabada): Genel'de her videoda ve kanalda sarı **+ Ekle** vardır.
 - Listede bir videoya uzun basınca **Sil** ve **Kategoriyi değiştir** çıkar (PIN ister).
 - Video yarıda kalırsa kaldığı saniyeden sürer; son 30 saniyede kapatıldıysa sıradakinden başlar.
