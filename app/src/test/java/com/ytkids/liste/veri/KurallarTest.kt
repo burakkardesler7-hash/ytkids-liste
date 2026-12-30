@@ -57,4 +57,11 @@ class KurallarTest {
         assertEquals("12:04", sureYazi(724))
         assertEquals("1:02:05", sureYazi(3725))
     }
+
+    @Test fun sesliAramaSozu() {
+        assertEquals("masal", duyulanMetin(" masal ", "masa"))
+        assertEquals("uzay belgeseli", duyulanMetin("", "uzay belgeseli"))
+        assertEquals("uzay", duyulanMetin(null, "uzay"))
+        assertEquals(null, duyulanMetin("", " "))
+    }
 }

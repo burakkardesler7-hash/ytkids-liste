@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
+import com.ytkids.liste.car.HIZ_IZNI
 import com.ytkids.liste.veri.Depo
 import rikka.shizuku.Shizuku
 
@@ -18,7 +19,7 @@ object Kurulum {
     class Satir(val baslik: String, val tamam: Boolean?, val aciklama: String, val dugme: String? = null,
                 val ac: ((Context) -> Unit)? = null)
 
-    fun denetle(c: Context): List<Satir> = listOf(shizuku(c), play(c), internet(c), liste(), mikrofon(c), bilinmeyenKaynak())
+    fun denetle(c: Context): List<Satir> = listOf(shizuku(c), play(c), internet(c), liste(), mikrofon(c), hiz(c), bilinmeyenKaynak())
 
     /** Kırmızı satır var mı (bilinmeyen kaynak hatırlatması sayılmaz). */
     fun eksikVar(c: Context) = denetle(c).any { it.tamam == false }
@@ -90,6 +91,14 @@ object Kurulum {
             Satir("Mikrofon izni var", true, "Arabada sesli arama için.")
         else Satir("Mikrofon izni yok", false, "Arabada sesli arama için mikrofon iznini ver.", "İzin ver") { x ->
             (x as? android.app.Activity)?.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
+        }
+
+    /** İsteğe bağlı: izin yoksa yazmak için Android Auto'nun kendi arama ekranı açılır. */
+    private fun hiz(c: Context): Satir =
+        if (c.checkSelfPermission(HIZ_IZNI) == PackageManager.PERMISSION_GRANTED)
+            Satir("Araç hızı izni var", true, "Araç dururken arama klavyesi açılır, giderken kapanır.")
+        else Satir("Araç hızı izni yok", null, "Aracın durduğunu anlayıp arama klavyesini açmak için.", "İzin ver") { x ->
+            (x as? android.app.Activity)?.requestPermissions(arrayOf(HIZ_IZNI), 7)
         }
 
     private fun bilinmeyenKaynak() = Satir("Android Auto: Bilinmeyen kaynaklar", null,

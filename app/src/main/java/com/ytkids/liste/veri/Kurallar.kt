@@ -106,3 +106,7 @@ object Sira {
         return if (karisik) secili.shuffled(java.util.Random(tohum)) else secili
     }
 }
+
+/** Sesli aramada kullanılacak söz: son sonuç boş gelirse konuşurken duyulan son ara sonuç; ikisi de yoksa null. */
+fun duyulanMetin(sonSonuc: String?, sonAra: String?): String? =
+    sonSonuc?.trim()?.takeIf { it.isNotEmpty() } ?: sonAra?.trim()?.takeIf { it.isNotEmpty() }

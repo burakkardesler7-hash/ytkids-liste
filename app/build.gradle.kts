@@ -78,6 +78,8 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime:2.8.7")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    // NewPipeExtractor'ın kullandığı JSON kitaplığı, aynı sürüm (YtKaynak.siradakiOneriler doğrudan kullanır)
+    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 

@@ -34,7 +34,7 @@ class AracOnizleme : Activity() {
         val ctx = createConfigurationContext(ayar)
         // Telefonda CarContext yok; sesli arama yalnız arabada çalışır.
         val a = AracArayuz(ctx, null)
-        a.gidiyor = intent.getStringExtra("gidiyor") != "hayir"
+        a.gidiyor = intent.getStringExtra("gidiyor") != "hayir"   // telefonda hız yok: varsayılan gidiyor
         val p = YouTubePlayer(ctx, Oynatma.olaylar)
         a.webKap.addView(p.webView, flp(MP, MP))
         setContentView(a, ViewGroup.LayoutParams(MP, MP))

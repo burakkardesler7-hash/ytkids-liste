@@ -27,6 +27,11 @@ class YtKaynakCanliTest {
         println("VIDEO: ${v.baslik} | ${v.kanal} | ${v.sureSn}s")
         assertTrue(v.baslik.isNotEmpty())
 
+        val b = YtKaynak.siradakiOneriler("oDh3VG6MUZM")
+        println("VIDEO BENZERLERİ: ${b.size} video")
+        b.take(5).forEach { println("  ${it.id} | ${it.baslik} | ${it.kanal} | ${it.kanalUrl} | ${it.sureSn}s | ${it.zaman}") }
+        assertTrue(b.isNotEmpty())
+
         println("TÜR: " + listOf("https://youtu.be/oDh3VG6MUZM", "https://www.youtube.com/@ibi", "https://www.youtube.com/playlist?list=PL590L5WQmH8fJ54F369BLDSqIwcs-TCfs")
             .map { YtKaynak.turu(it) })
         runCatching { YtKaynak.onerilenler() }.onSuccess { println("ÖNERİLEN: ${it.videolar.size} video") }
